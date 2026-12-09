@@ -312,20 +312,27 @@
     style.textContent = `
         /* ── PASTEL DESIGN SYSTEM (shared tokens — docs/pastel-theme.md) ── */
         :root {
-            --qp-accent:    #7a6bd6;
-            --qp-accent-bg: #efeafd;
-            --qp-ink:       #2b2740;
-            --qp-muted:     #8a86a0;
-            --qp-field-bg:  #f7f6fb;
-            --qp-border:    #e5e1f4;
-            --qp-ok:        #3aa06b;
-            --qp-ok-bg:     #e4f3ec;
-            --qp-danger:    #c25a5a;
-            --qp-danger-bg: #fbecec;
-            --qp-warn:      #c9782e;
-            --qp-warn-bg:   #fdf6ec;
-            --qp-rw:        #f0a35e;
-            --qp-rw-bg:     #fdeeda;
+            --qp-accent:        #d9a441;
+            --qp-accent-hover:  #c99236;
+            --qp-accent-ink:    #1d1a14;
+            --qp-accent-bg:     rgba(217,164,65,.14);
+            --qp-surface:       #1b1c1f;
+            --qp-field-bg:      #232429;
+            --qp-hover:         #2c2d33;
+            --qp-track:         #3a3b42;
+            --qp-border:        rgba(240,238,232,.09);
+            --qp-ink:           #f0eee8;
+            --qp-ink-2:         #b9b6ad;
+            --qp-muted:         #8c8a83;
+            --qp-ok:            #6fbf8f;
+            --qp-ok-bg:         rgba(111,191,143,.14);
+            --qp-danger:        #e08080;
+            --qp-danger-bg:     rgba(224,128,128,.14);
+            --qp-danger-hover:  rgba(224,128,128,.22);
+            --qp-warn:          #e0a766;
+            --qp-warn-bg:       rgba(224,167,102,.14);
+            --qp-rw:            #f0a35e;
+            --qp-rw-bg:         rgba(240,163,94,.16);
             --qp-font: 'Nunito', system-ui, sans-serif;
         }
 
@@ -351,20 +358,20 @@
             width: 34px; height: 34px;
             border-radius: 10px !important;
             background: var(--qp-accent) !important;
-            color: #fff !important;
+            color: var(--qp-accent-ink) !important;
             display: inline-flex; align-items: center; justify-content: center;
             box-shadow: 0 3px 8px rgba(122,107,214,.3);
             transition: background .15s;
             font-family: var(--qp-font) !important;
         }
-        .qp-item-btn:hover { background: #6a5ac6 !important; }
+        .qp-item-btn:hover { background: var(--qp-accent-hover) !important; }
         .qp-item-btn:disabled { opacity: 0.5; cursor: not-allowed; }
         .qp-item-btn.qp-btn-red {                 /* filled → undo / fetch failed */
             background: var(--qp-danger-bg) !important;
             color: var(--qp-danger) !important;
             box-shadow: none;
         }
-        .qp-item-btn.qp-btn-red:hover { background: #f6dede !important; }
+        .qp-item-btn.qp-btn-red:hover { background: var(--qp-danger-hover) !important; }
         .qp-item-btn svg { width: 18px; height: 18px; display: block; }
 
         .quick-price-btn, .quick-update-price-btn {
@@ -375,7 +382,7 @@
         .qp-rw-dot {                              /* blinking RW badge next to the button */
             width: 9px; height: 9px;
             border-radius: 50% !important;
-            border: 2px solid #fff;
+            border: 2px solid var(--qp-surface);
             flex-shrink: 0;
             margin-right: 4px;
             animation: qpDotBlink 1.2s ease-in-out infinite;
@@ -389,7 +396,7 @@
         /* ── OVERLAY + MODAL SHELL ── */
         .qp-overlay {
             position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(43,39,64,.28);
+            background: rgba(8,8,10,.6);
             backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
             z-index: 99999;
             display: flex; align-items: center; justify-content: center;
@@ -399,7 +406,7 @@
         }
         .qp-modal {
             width: 320px; max-width: calc(100vw - 32px);
-            background: #fff;
+            background: var(--qp-surface);
             color: var(--qp-ink);
             border-radius: 20px;
             box-shadow: 0 16px 48px rgba(43,39,64,.35);
@@ -419,31 +426,31 @@
             border: 0; padding: 0; cursor: pointer; font: inherit;
             -webkit-appearance: none; appearance: none;
         }
-        .qp-head__badge--action:hover { background: var(--qp-accent); color: #fff; }
+        .qp-head__badge--action:hover { background: var(--qp-accent); color: var(--qp-accent-ink); }
         .qp-head__badge--action:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; }
         /* Every badge now holds a 22px Material icon, so the old per-variant
            text font sizing was dead styling and each variant is declared once. */
         .qp-head__badge--warn { background: var(--qp-warn-bg); color: var(--qp-warn); }
         .qp-head__badge--rw   { background: var(--qp-rw-bg);   color: var(--qp-rw); position: relative; }
         .qp-head__badge--rw .qp-rw-dot { position: absolute; right: -4px; top: -4px; margin: 0; width: 10px; height: 10px; background: var(--qp-rw); }
-        .qp-head__title { font: 800 15px/1.15 var(--qp-font); color: var(--qp-ink); }
-        .qp-head__sub   { font: 700 11.5px/1.3 var(--qp-font); color: var(--qp-muted); margin-top: 1px; }
-        .qp-head__sub a { color: var(--qp-accent); font-weight: 800; text-decoration: none; }
+        .qp-head__title { font: 600 15px/1.15 var(--qp-font); color: var(--qp-ink); }
+        .qp-head__sub   { font: 500 11.5px/1.3 var(--qp-font); color: var(--qp-muted); margin-top: 1px; }
+        .qp-head__sub a { color: var(--qp-accent); font-weight: 600; text-decoration: none; }
         .qp-external-link { display: inline-flex; align-items: center; gap: 2px; }
         .qp-external-link svg { width: 12px; height: 12px; }
         .qp-close {
             margin-left: auto; width: 28px; height: 28px; border-radius: 50%;
-            background: #f4f2fa; border: none; cursor: pointer;
-            font: 800 13px var(--qp-font); color: var(--qp-muted);
+            background: var(--qp-field-bg); border: none; cursor: pointer;
+            font: 600 13px var(--qp-font); color: var(--qp-muted);
             display: flex; align-items: center; justify-content: center;
             flex: none;
         }
-        .qp-close:hover { background: #e9e5f6; }
+        .qp-close:hover { background: var(--qp-hover); }
         .qp-close svg { width: 16px; height: 16px; display: block; }
         .qp-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 12px; }
 
         /* ── FIELDS ── */
-        .qp-label { font: 800 11px var(--qp-font); letter-spacing: .5px; color: var(--qp-muted); margin-bottom: 6px; }
+        .qp-label { font: 600 11px var(--qp-font); letter-spacing: .5px; color: var(--qp-muted); margin-bottom: 6px; }
         .qp-field {
             display: flex; align-items: center; gap: 8px;
             background: var(--qp-field-bg);
@@ -453,7 +460,7 @@
         .qp-field:focus-within { border-color: var(--qp-accent); }
         .qp-field input {
             flex: 1; min-width: 0; border: none; outline: none; background: transparent;
-            font: 700 13px var(--qp-font); color: var(--qp-ink); letter-spacing: 1px;
+            font: 500 13px var(--qp-font); color: var(--qp-ink); letter-spacing: 1px;
         }
         .qp-eye-toggle {
             flex: none; cursor: pointer;
@@ -467,7 +474,7 @@
         .qp-note {
             display: flex; align-items: flex-start; gap: 8px;
             background: var(--qp-warn-bg); border-radius: 12px; padding: 10px 12px;
-            font: 700 11px/1.45 var(--qp-font); color: #9a7b45;
+            font: 500 11px/1.45 var(--qp-font); color: var(--qp-warn);
             margin: 0;
         }
 
@@ -479,13 +486,13 @@
             display: block;
         }
         .qp-numcell:focus-within { border-color: var(--qp-accent); }
-        .qp-numcell__label { font: 800 9.5px var(--qp-font); letter-spacing: .4px; color: var(--qp-muted); }
+        .qp-numcell__label { font: 600 9.5px var(--qp-font); letter-spacing: .4px; color: var(--qp-muted); }
         .qp-numcell__row { display: flex; align-items: baseline; gap: 2px; margin-top: 3px; }
         .qp-numcell input {
             width: 100%; min-width: 0; border: none; outline: none; background: transparent;
-            font: 900 16px var(--qp-font); color: var(--qp-ink); padding: 0;
+            font: 600 16px var(--qp-font); color: var(--qp-ink); padding: 0;
         }
-        .qp-numcell__unit { font: 800 11px var(--qp-font); color: var(--qp-muted); }
+        .qp-numcell__unit { font: 600 11px var(--qp-font); color: var(--qp-muted); }
 
         /* ── TOGGLES ── */
         .qp-toggles-card { background: var(--qp-field-bg); border-radius: 14px; padding: 4px 12px; display: flex; flex-direction: column; }
@@ -493,9 +500,9 @@
             display: flex; align-items: center; justify-content: space-between; gap: 12px;
             padding: 10px 0;
         }
-        .qp-toggle-row:not(:last-child) { border-bottom: 1.5px solid #edeaf6; }
-        .qp-toggle-row__name { font: 800 12px var(--qp-font); color: var(--qp-ink); display: block; }
-        .qp-toggle-row__desc { font: 700 10px/1.35 var(--qp-font); color: var(--qp-muted); }
+        .qp-toggle-row:not(:last-child) { border-bottom: 1.5px solid var(--qp-border); }
+        .qp-toggle-row__name { font: 600 12px var(--qp-font); color: var(--qp-ink); display: block; }
+        .qp-toggle-row__desc { font: 500 10px/1.35 var(--qp-font); color: var(--qp-muted); }
 
         .qp-toggle {
             position: relative;
@@ -509,7 +516,7 @@
             position: absolute;
             cursor: pointer;
             top: 0; left: 0; right: 0; bottom: 0;
-            background: #d9d5e8;
+            background: var(--qp-track);
             border-radius: 999px !important;
             transition: background .15s;
         }
@@ -519,7 +526,7 @@
             width: 16px; height: 16px;
             left: 2.5px; top: 2.5px;
             border-radius: 50%;
-            background: #fff;
+            background: var(--qp-ink);
             box-shadow: 0 1px 3px rgba(0,0,0,.2);
             transition: transform .15s;
         }
@@ -530,35 +537,35 @@
         .qp-btn-row { display: flex; gap: 8px; }
         .qp-btn {
             border: none; cursor: pointer; border-radius: 12px !important; padding: 11px 0;
-            font: 900 13.5px var(--qp-font); text-align: center; flex: 1;
+            font: 600 13.5px var(--qp-font); text-align: center; flex: 1;
             display: inline-flex; align-items: center; justify-content: center; gap: 7px;
         }
         .qp-btn--primary {
-            background: var(--qp-accent); color: #fff;
+            background: var(--qp-accent); color: var(--qp-accent-ink);
             box-shadow: 0 4px 12px rgba(122,107,214,.35);
         }
-        .qp-btn--primary:hover { background: #6a5ac6; }
-        .qp-btn--ghost  { background: #f4f2fa; color: var(--qp-muted); font-weight: 800; font-size: 12px; }
-        .qp-btn--ghost:hover { background: #e9e5f6; }
-        .qp-btn--danger { background: var(--qp-danger-bg); color: var(--qp-danger); font-weight: 800; font-size: 12px; }
-        .qp-btn--danger:hover { background: #f6dede; }
+        .qp-btn--primary:hover { background: var(--qp-accent-hover); }
+        .qp-btn--ghost  { background: var(--qp-field-bg); color: var(--qp-muted); font-weight: 600; font-size: 12px; }
+        .qp-btn--ghost:hover { background: var(--qp-hover); }
+        .qp-btn--danger { background: var(--qp-danger-bg); color: var(--qp-danger); font-weight: 600; font-size: 12px; }
+        .qp-btn--danger:hover { background: var(--qp-danger-hover); }
         .qp-btn--rw {
-            background: var(--qp-rw); color: #fff;
+            background: var(--qp-rw); color: var(--qp-accent-ink);
             box-shadow: 0 4px 12px rgba(240,163,94,.4);
         }
-        .qp-help { text-align: center; font: 800 11.5px var(--qp-font); color: var(--qp-accent); text-decoration: none; }
+        .qp-help { text-align: center; font: 600 11.5px var(--qp-font); color: var(--qp-accent); text-decoration: none; }
         .qp-confirm-text {
             margin: 0;
-            font: 700 12px/1.55 var(--qp-font);
+            font: 500 12px/1.55 var(--qp-font);
             white-space: pre-line;
             color: var(--qp-ink);
         }
 
         /* ── CHANGELOG ── */
-        .qp-changelog__version { font: 900 14px var(--qp-font); color: var(--qp-ink); margin: 0; }
+        .qp-changelog__version { font: 600 14px var(--qp-font); color: var(--qp-ink); margin: 0; }
         .qp-changelog__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-        .qp-changelog__list li { position: relative; padding-left: 16px; font: 700 12px/1.5 var(--qp-font); color: var(--qp-ink); }
-        .qp-changelog__list li::before { content: "·"; position: absolute; left: 2px; color: var(--qp-accent); font-weight: 900; }
+        .qp-changelog__list li { position: relative; padding-left: 16px; font: 500 12px/1.5 var(--qp-font); color: var(--qp-ink); }
+        .qp-changelog__list li::before { content: "·"; position: absolute; left: 2px; color: var(--qp-accent); font-weight: 600; }
 
         /* ── ROUTE-AWARE CIRCULAR BUBBLE ── */
         .qp-bubble {
@@ -568,7 +575,7 @@
             width: 52px; height: 52px;
             border-radius: 50% !important;
             background: var(--qp-accent);
-            color: #fff;
+            color: var(--qp-accent-ink);
             z-index: 99998;
             box-shadow: 0 10px 26px rgba(122,107,214,.4), 0 2px 6px rgba(0,0,0,.08);
             display: flex; align-items: center; justify-content: center;
@@ -583,10 +590,10 @@
         .qp-bubble.qp-bubble-busy { cursor: progress; }
         .qp-bubble.qp-bubble-hidden { display: none; }
         .qp-bubble svg { width: 26px; height: 26px; display: block; pointer-events: none; }
-        .qp-bubble-progress { color: #fff; font: 900 11px/1 var(--qp-font); user-select: none; }
+        .qp-bubble-progress { color: var(--qp-accent-ink); font: 600 11px/1 var(--qp-font); user-select: none; }
         /* Add route "fill" state: the word is the affordance, so it is styled as
            boldly as an icon would be and never wraps inside the circle. */
-        .qp-bubble-label { color: #fff; font: 900 13px/1 var(--qp-font); letter-spacing: -.2px; user-select: none; }
+        .qp-bubble-label { color: var(--qp-accent-ink); font: 600 13px/1 var(--qp-font); letter-spacing: -.2px; user-select: none; }
 
         /* ── TOASTS ── */
         .qp-toast-wrap {
@@ -599,16 +606,16 @@
         }
         .qp-toast {
             display: flex; align-items: center; gap: 8px;
-            background: #fff; border-radius: 999px; padding: 8px 16px 8px 10px;
+            background: var(--qp-surface); border-radius: 999px; padding: 8px 16px 8px 10px;
             box-shadow: 0 6px 18px rgba(43,39,64,.16);
-            font: 800 11.5px/1.3 var(--qp-font); color: var(--qp-ink);
+            font: 600 11.5px/1.3 var(--qp-font); color: var(--qp-ink);
             max-width: min(320px, calc(100vw - 32px));
             animation: qp-toast-in .25s cubic-bezier(.2,.9,.3,1.2) both;
         }
         .qp-toast__icon {
             flex: none; width: 20px; height: 20px; border-radius: 50%;
             display: flex; align-items: center; justify-content: center;
-            font: 900 12px var(--qp-font);
+            font: 600 12px var(--qp-font);
         }
         .qp-toast__icon svg { width: 15px; height: 15px; display: block; }
         .qp-toast-success .qp-toast__icon { background: var(--qp-ok-bg);     color: var(--qp-ok); }

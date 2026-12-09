@@ -2342,3 +2342,17 @@ describe('v2.9.4 changelog order and settings info action', () => {
         expect(document.activeElement).toBe(document.querySelector('#qpChangelogClose'));
     });
 });
+
+describe('unslop direction', () => {
+    loadScript();
+    const css = () => document.getElementById('qp-style').textContent;
+
+    it('uses no font weights above 600', () => {
+        expect(css()).not.toMatch(/font(?:-weight)?\s*:[^;]*\b(?:700|800|900)\b/);
+    });
+
+    it('sets the brass accent token and drops the lavender accent', () => {
+        expect(css()).toMatch(/--qp-accent:\s*#d9a441/);
+        expect(css()).not.toContain('#7a6bd6');
+    });
+});
