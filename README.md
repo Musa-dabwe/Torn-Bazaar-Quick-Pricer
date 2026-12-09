@@ -23,7 +23,7 @@ discounting, NPC-floor protection, and ranked-war weapon detection.
 - **NPC floor enforcement** — never prices an item below its NPC sell value
   (can be disabled in settings).
 - **RW weapon detection** — rows containing a known ranked-war bonus icon are
-  flagged with a blinking rarity dot and skipped by batch runs, since their real
+  flagged with a rarity dot and skipped by batch runs, since their real
   value isn't the base item's market price. You can still price them manually after
   a confirmation.
 - **Route-aware circular bubble** — a 52 px floating bubble works on desktop and

@@ -382,7 +382,7 @@
             margin-left: auto; padding-right: 5px; z-index: 10;
         }
 
-        .qp-rw-dot {                              /* blinking RW badge next to the button */
+        .qp-rw-dot {                              /* static RW badge next to the button */
             width: 9px; height: 9px;
             border-radius: 50% !important;
             border: 2px solid var(--qp-surface);
@@ -1633,7 +1633,7 @@
     }
 
     /**
-     * Build the per-item button container, prefixing a blinking RW badge dot
+     * Build the per-item button container, prefixing a static RW badge dot
      * when the item is a ranked-war weapon. Shared by both bazaar pages.
      * @returns {{btnContainer: HTMLDivElement, btnInput: HTMLButtonElement}}
      */
