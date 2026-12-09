@@ -450,7 +450,7 @@
         .qp-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 12px; }
 
         /* ── FIELDS ── */
-        .qp-label { font: 600 11px var(--qp-font); letter-spacing: .5px; color: var(--qp-muted); margin-bottom: 6px; }
+        .qp-label { font: 500 11px var(--qp-font); letter-spacing: 0; color: var(--qp-muted); margin-bottom: 6px; }
         .qp-field {
             display: flex; align-items: center; gap: 8px;
             background: var(--qp-field-bg);
@@ -471,6 +471,8 @@
         .qp-eye-toggle svg { width: 18px; height: 18px; display: block; }
 
         /* note strip (security hint) */
+        .qp-note__icon { flex: none; display: flex; color: var(--qp-warn); }
+        .qp-note__icon svg { width: 16px; height: 16px; display: block; }
         .qp-note {
             display: flex; align-items: flex-start; gap: 8px;
             background: var(--qp-warn-bg); border-radius: 12px; padding: 10px 12px;
@@ -486,7 +488,7 @@
             display: block;
         }
         .qp-numcell:focus-within { border-color: var(--qp-accent); }
-        .qp-numcell__label { font: 600 9.5px var(--qp-font); letter-spacing: .4px; color: var(--qp-muted); }
+        .qp-numcell__label { font: 500 10px var(--qp-font); letter-spacing: 0; color: var(--qp-muted); }
         .qp-numcell__row { display: flex; align-items: baseline; gap: 2px; margin-top: 3px; }
         .qp-numcell input {
             width: 100%; min-width: 0; border: none; outline: none; background: transparent;
@@ -784,13 +786,13 @@
                 </div>
                 <div class="qp-body">
                     <div>
-                        <div class="qp-label">PUBLIC API KEY</div>
+                        <div class="qp-label">Public API key</div>
                         <div class="qp-field">
-                            <input type="password" id="qpApiKey" placeholder="ENTER KEY" autocomplete="off" spellcheck="false" aria-label="Torn API key" />
+                            <input type="password" id="qpApiKey" placeholder="Enter key" autocomplete="off" spellcheck="false" aria-label="Torn API key" />
                             <div class="qp-eye-toggle" id="qpEyeToggle" role="button" tabindex="0" aria-label="Show or hide API key">${getMaterialIcon('visibility')}</div>
                         </div>
                     </div>
-                    <div class="qp-note"><span>🔒</span><span>A <strong>Public</strong>-level key is enough — the script
+                    <div class="qp-note"><span class="qp-note__icon">${getMaterialIcon('key')}</span><span>A <strong>Public</strong>-level key is enough — the script
                     only reads item market prices. Create one at Torn &gt; Settings &gt; API Keys &gt; Create Key &gt; Public.
                     Never paste a Full Access key into third-party scripts.</span></div>
                     <button class="qp-btn qp-btn--primary" id="qpSave">Authorize</button>
@@ -945,24 +947,24 @@
                 </div>
                 <div class="qp-body">
                     <div>
-                        <div class="qp-label">API KEY</div>
+                        <div class="qp-label">API key</div>
                         <div class="qp-field">
                             <input type="password" id="qpApiKey" autocomplete="off" spellcheck="false" aria-label="Torn API key" />
                             <div class="qp-eye-toggle" id="qpEyeToggle" role="button" tabindex="0" aria-label="Show or hide API key">${getMaterialIcon('visibility')}</div>
                         </div>
                     </div>
-                    <div class="qp-note"><span>🔒</span><span>A <strong>Public</strong>-level key is enough — the script only reads item market data.</span></div>
+                    <div class="qp-note"><span class="qp-note__icon">${getMaterialIcon('key')}</span><span>A <strong>Public</strong>-level key is enough — the script only reads item market data.</span></div>
                     <div class="qp-numgrid">
                         <label class="qp-numcell">
-                            <span class="qp-numcell__label" id="qpDiscountLabel">${CONFIG.priceBelowMarket ? 'DISCOUNT' : 'MARKUP'}</span>
+                            <span class="qp-numcell__label" id="qpDiscountLabel">${CONFIG.priceBelowMarket ? 'Discount' : 'Markup'}</span>
                             <span class="qp-numcell__row"><input type="number" id="qpDiscount" value="${CONFIG.defaultDiscount}" step="0.1" min="0" max="99.9" aria-label="Percent below or above market" /><span class="qp-numcell__unit">%</span></span>
                         </label>
                         <label class="qp-numcell">
-                            <span class="qp-numcell__label">ALERT AT</span>
+                            <span class="qp-numcell__label">Alert at</span>
                             <span class="qp-numcell__row"><input type="number" id="qpThreshold" value="${CONFIG.priceDiffThreshold}" step="1" min="0" max="1000" aria-label="Ask before applying price changes larger than this percent" /><span class="qp-numcell__unit">%</span></span>
                         </label>
                         <label class="qp-numcell">
-                            <span class="qp-numcell__label">CACHE</span>
+                            <span class="qp-numcell__label">Cache</span>
                             <span class="qp-numcell__row"><input type="number" id="qpCacheMin" value="${CONFIG.cacheTimeoutMin}" step="1" min="1" max="120" aria-label="Price cache lifetime in minutes" /><span class="qp-numcell__unit">min</span></span>
                         </label>
                     </div>
@@ -1025,7 +1027,7 @@
         const belowMarketToggle = overlay.querySelector('#qpBelowMarket');
         const discountLabel = overlay.querySelector('#qpDiscountLabel');
         belowMarketToggle.addEventListener('change', () => {
-            discountLabel.textContent = belowMarketToggle.checked ? 'DISCOUNT' : 'MARKUP';
+            discountLabel.textContent = belowMarketToggle.checked ? 'Discount' : 'Markup';
         });
 
         const apiInput = overlay.querySelector('#qpApiKey');
@@ -1037,7 +1039,7 @@
         overlay.querySelector('#qpClearCache').onclick = () => {
             clearPriceCache();
             const btn = overlay.querySelector('#qpClearCache');
-            btn.textContent = 'Cleared ✓';
+            btn.textContent = 'Cleared';
             setTimeout(() => { btn.textContent = 'Clear cache'; }, 1500);
         };
 

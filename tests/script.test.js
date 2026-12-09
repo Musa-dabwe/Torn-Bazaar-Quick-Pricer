@@ -2356,3 +2356,20 @@ describe('unslop direction', () => {
         expect(css()).not.toContain('#7a6bd6');
     });
 });
+
+describe('unslop copy and icons', () => {
+    const script = () => readFileSync(resolve(testDir, '../torn-bazaar-quick-pricer.user.js'), 'utf8');
+
+    it('has no emoji lock icon in the markup', () => {
+        expect(script()).not.toContain('🔒');
+    });
+
+    it('sentence-cases the field labels instead of uppercase text', () => {
+        expect(script()).not.toMatch(/>(PUBLIC API KEY|API KEY|ALERT AT|CACHE|DISCOUNT|MARKUP|ENTER KEY)</);
+        expect(script()).not.toContain("'DISCOUNT' : 'MARKUP'");
+    });
+
+    it('keeps the Cleared button word', () => {
+        expect(script()).toContain("'Cleared'");
+    });
+});
