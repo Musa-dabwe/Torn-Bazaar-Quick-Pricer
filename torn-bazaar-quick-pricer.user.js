@@ -336,15 +336,9 @@
             --qp-font: 'Nunito', system-ui, sans-serif;
         }
 
-        @keyframes qp-pop-spring {
-            0%   { transform: scale(.4) translateY(14px); opacity: 0; }
-            55%  { transform: scale(1.08) translateY(-3px); opacity: 1; }
-            75%  { transform: scale(.97) translateY(1px); }
-            100% { transform: scale(1) translateY(0); }
-        }
-        @keyframes qp-toast-in {
-            from { transform: translateY(12px); opacity: 0; }
-            to   { transform: translateY(0);    opacity: 1; }
+        @keyframes qp-fade-rise {
+            from { transform: translateY(6px); opacity: 0; }
+            to   { transform: translateY(0);   opacity: 1; }
         }
         @keyframes qpDotBlink {
             0%, 100% { opacity: 1; }
@@ -360,8 +354,8 @@
             background: var(--qp-accent) !important;
             color: var(--qp-accent-ink) !important;
             display: inline-flex; align-items: center; justify-content: center;
-            box-shadow: 0 3px 8px rgba(122,107,214,.3);
-            transition: background .15s;
+            box-shadow: 0 1px 2px rgba(0,0,0,.3);
+            transition: background-color .15s;
             font-family: var(--qp-font) !important;
         }
         .qp-item-btn:hover { background: var(--qp-accent-hover) !important; }
@@ -409,8 +403,8 @@
             background: var(--qp-surface);
             color: var(--qp-ink);
             border-radius: 20px;
-            box-shadow: 0 16px 48px rgba(43,39,64,.35);
-            animation: qp-pop-spring .45s cubic-bezier(.34,1.56,.64,1) both;
+            box-shadow: 0 16px 48px rgba(0,0,0,.35);
+            animation: qp-fade-rise .18s ease-out both;
             max-height: 100%;
             overflow-y: auto;
         }
@@ -520,7 +514,7 @@
             top: 0; left: 0; right: 0; bottom: 0;
             background: var(--qp-track);
             border-radius: 999px !important;
-            transition: background .15s;
+            transition: background-color .15s;
         }
         .qp-toggle-track:before {
             position: absolute;
@@ -544,7 +538,7 @@
         }
         .qp-btn--primary {
             background: var(--qp-accent); color: var(--qp-accent-ink);
-            box-shadow: 0 4px 12px rgba(122,107,214,.35);
+            box-shadow: 0 1px 2px rgba(0,0,0,.3);
         }
         .qp-btn--primary:hover { background: var(--qp-accent-hover); }
         .qp-btn--ghost  { background: var(--qp-field-bg); color: var(--qp-muted); font-weight: 600; font-size: 12px; }
@@ -553,7 +547,7 @@
         .qp-btn--danger:hover { background: var(--qp-danger-hover); }
         .qp-btn--rw {
             background: var(--qp-rw); color: var(--qp-accent-ink);
-            box-shadow: 0 4px 12px rgba(240,163,94,.4);
+            box-shadow: 0 1px 2px rgba(0,0,0,.3);
         }
         .qp-help { text-align: center; font: 600 11.5px var(--qp-font); color: var(--qp-accent); text-decoration: none; }
         .qp-confirm-text {
@@ -579,16 +573,16 @@
             background: var(--qp-accent);
             color: var(--qp-accent-ink);
             z-index: 99998;
-            box-shadow: 0 10px 26px rgba(122,107,214,.4), 0 2px 6px rgba(0,0,0,.08);
+            box-shadow: 0 1px 2px rgba(0,0,0,.3);
             display: flex; align-items: center; justify-content: center;
             cursor: pointer;
             font-family: var(--qp-font) !important;
             touch-action: none;
             user-select: none; -webkit-user-select: none;
-            transition: background .2s, box-shadow .2s, transform .15s;
+            transition: background-color .2s, transform .15s;
         }
         .qp-bubble:active { transform: translateX(-50%) scale(.94); }
-        .qp-bubble.qp-bubble-dragging { opacity: .9; box-shadow: 0 16px 38px rgba(43,39,64,.32); cursor: grabbing; }
+        .qp-bubble.qp-bubble-dragging { opacity: .9; box-shadow: 0 6px 16px rgba(0,0,0,.3); cursor: grabbing; }
         .qp-bubble.qp-bubble-busy { cursor: progress; }
         .qp-bubble.qp-bubble-hidden { display: none; }
         .qp-bubble svg { width: 26px; height: 26px; display: block; pointer-events: none; }
@@ -596,6 +590,12 @@
         /* Add route "fill" state: the word is the affordance, so it is styled as
            boldly as an icon would be and never wraps inside the circle. */
         .qp-bubble-label { color: var(--qp-accent-ink); font: 600 13px/1 var(--qp-font); letter-spacing: -.2px; user-select: none; }
+
+        /* ── FOCUS ── */
+        .qp-btn:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; }
+        .qp-item-btn:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; }
+        .qp-bubble:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; }
+        .qp-close:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; }
 
         /* ── TOASTS ── */
         .qp-toast-wrap {
@@ -609,10 +609,10 @@
         .qp-toast {
             display: flex; align-items: center; gap: 8px;
             background: var(--qp-surface); border-radius: 999px; padding: 8px 16px 8px 10px;
-            box-shadow: 0 6px 18px rgba(43,39,64,.16);
+            box-shadow: 0 2px 8px rgba(0,0,0,.2);
             font: 600 11.5px/1.3 var(--qp-font); color: var(--qp-ink);
             max-width: min(320px, calc(100vw - 32px));
-            animation: qp-toast-in .25s cubic-bezier(.2,.9,.3,1.2) both;
+            animation: qp-fade-rise .18s ease-out both;
         }
         .qp-toast__icon {
             flex: none; width: 20px; height: 20px; border-radius: 50%;

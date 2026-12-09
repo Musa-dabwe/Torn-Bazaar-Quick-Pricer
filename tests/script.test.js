@@ -2373,3 +2373,22 @@ describe('unslop copy and icons', () => {
         expect(script()).toContain("'Cleared'");
     });
 });
+
+describe('unslop motion and shadows', () => {
+    loadScript();
+    const css = () => document.getElementById('qp-style').textContent;
+
+    it('has no spring curves or overshoot keyframes', () => {
+        expect(css()).not.toContain('1.56');
+        expect(css()).not.toContain('qp-pop-spring');
+    });
+
+    it('has no lavender or orange glow shadows', () => {
+        expect(css()).not.toMatch(/box-shadow:[^;]*rgba\((122,107,214|240,163,94|43,39,64)/);
+    });
+
+    it('keeps a visible focus ring on every graphite control', () => {
+        ['.qp-btn', '.qp-item-btn', '.qp-bubble', '.qp-close']
+            .forEach(selector => expect(css()).toMatch(new RegExp(`${selector.replace('.', '\\.')}:focus-visible\\s*\\{[^}]*outline:\\s*2px`)));
+    });
+});
