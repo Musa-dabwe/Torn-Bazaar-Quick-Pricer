@@ -27,14 +27,14 @@ These values are declared in the `:root` block of the injected stylesheet:
   --qp-surface:       #1b1c1f;   /* modal, toast and bubble surface          */
   --qp-field-bg:      #232429;   /* inputs, cards, ghost buttons             */
   --qp-hover:         #2c2d33;   /* hover on ghost and close controls        */
-  --qp-track:         #3a3b42;   /* toggle track when off                    */
+  --qp-track:         #777983;   /* toggle track when off                    */
   --qp-border:        rgba(240,238,232,.09);
   --qp-ink:           #f0eee8;   /* primary text                             */
   --qp-ink-2:         #b9b6ad;   /* secondary text                           */
-  --qp-muted:         #8c8a83;   /* labels, meta, icons                      */
+  --qp-muted:         #a09e96;   /* labels, meta, icons                      */
   --qp-ok:            #6fbf8f;
   --qp-ok-bg:         rgba(111,191,143,.14);
-  --qp-danger:        #e08080;
+  --qp-danger:        #f09a9a;
   --qp-danger-bg:     rgba(224,128,128,.14);
   --qp-danger-hover:  rgba(224,128,128,.22);
   --qp-warn:          #e0a766;
@@ -53,8 +53,9 @@ These values are declared in the `:root` block of the injected stylesheet:
 - Shadows are neutral and small. No colored glows.
 - Motion is one short fade and rise (`qp-fade-rise`, 0.18s, ease-out). No springs,
   overshoot or looping animation. The RW marker is static.
-- Every interactive control has a visible `:focus-visible` outline in `--qp-accent`.
+- Every interactive control, including the toggles, has a visible `:focus-visible` outline in `--qp-accent`.
 - Status colors pair a strong foreground with a tint from the same palette.
+- Text meets 4.5:1 and non-text state indicators meet 3:1 against their surface.
 
 ## Components
 

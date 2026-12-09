@@ -2406,3 +2406,49 @@ describe('unslop RW dot and leader line', () => {
         expect(css()).toMatch(/\.qp-toggle-row__name::after\s*\{[^}]*border-bottom:[^;]*dotted/);
     });
 });
+
+describe('unslop review fixes', () => {
+    loadScript();
+    const script = () => readFileSync(resolve(testDir, '../torn-bazaar-quick-pricer.user.js'), 'utf8');
+    const css = () => document.getElementById('qp-style').textContent;
+    const luminance = hex => {
+        const c = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+            .map(x => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    const contrast = (a, b) => {
+        const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+        return (hi + 0.05) / (lo + 0.05);
+    };
+    const tokenHex = name => css().match(new RegExp(`--${name}:\\s*#([0-9a-fA-F]{6})`))[1];
+
+    it('has no lavender literal left in the script', () => {
+        expect(script()).not.toContain('#7a6bd6');
+    });
+
+    it('flashes the price border in the accent token, not a literal', () => {
+        expect(script()).toMatch(/'var\(--qp-accent\)'/);
+    });
+
+    it('draws a focus ring on the settings toggles', () => {
+        expect(css()).toMatch(/\.qp-toggle input:focus-visible \+ \.qp-toggle-track\s*\{[^}]*outline:\s*2px/);
+    });
+
+    it('requests only the font weights the style uses', () => {
+        expect(script()).toContain('wght@400;500;600');
+        expect(script()).not.toContain('wght@700;800;900');
+    });
+
+    it('keeps muted text at 4.5:1 or better on the field and ghost hover surfaces', () => {
+        expect(contrast(tokenHex('qp-muted'), tokenHex('qp-field-bg'))).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(tokenHex('qp-muted'), tokenHex('qp-hover'))).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it('keeps the danger text at 4.5:1 or better on its hover tint over the field', () => {
+        expect(contrast(tokenHex('qp-danger'), '4d383c')).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it('keeps the off toggle track at 3:1 or better against the card', () => {
+        expect(contrast(tokenHex('qp-track'), tokenHex('qp-field-bg'))).toBeGreaterThanOrEqual(3);
+    });
+});

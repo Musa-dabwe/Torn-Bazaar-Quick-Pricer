@@ -304,7 +304,7 @@
     const fontLink = document.createElement('link');
     fontLink.id = 'qp-font';
     fontLink.rel = 'stylesheet';
-    fontLink.href = 'https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap';
+    fontLink.href = 'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&display=swap';
     document.head.appendChild(fontLink);
 
     const style = document.createElement('style');
@@ -319,14 +319,14 @@
             --qp-surface:       #1b1c1f;
             --qp-field-bg:      #232429;
             --qp-hover:         #2c2d33;
-            --qp-track:         #3a3b42;
+            --qp-track:         #777983;
             --qp-border:        rgba(240,238,232,.09);
             --qp-ink:           #f0eee8;
             --qp-ink-2:         #b9b6ad;
-            --qp-muted:         #8c8a83;
+            --qp-muted:         #a09e96;
             --qp-ok:            #6fbf8f;
             --qp-ok-bg:         rgba(111,191,143,.14);
-            --qp-danger:        #e08080;
+            --qp-danger:        #f09a9a;
             --qp-danger-bg:     rgba(224,128,128,.14);
             --qp-danger-hover:  rgba(224,128,128,.22);
             --qp-warn:          #e0a766;
@@ -493,8 +493,8 @@
         }
         .qp-toggle-row:not(:last-child) { border-bottom: 1.5px solid var(--qp-border); }
         .qp-toggle-row > div:first-child { flex: 1; min-width: 0; }
-        .qp-toggle-row__name { font: 600 12px var(--qp-font); color: var(--qp-ink); display: flex; align-items: baseline; gap: 6px; }
-        .qp-toggle-row__name::after { content: ""; flex: 1; border-bottom: 1px dotted var(--qp-border); transform: translateY(-3px); }
+        .qp-toggle-row__name { font: 600 12px var(--qp-font); color: var(--qp-ink); display: flex; align-items: center; gap: 6px; }
+        .qp-toggle-row__name::after { content: ""; flex: 1; border-bottom: 1px dotted var(--qp-border); }
         .qp-toggle-row__desc { font: 500 10px/1.35 var(--qp-font); color: var(--qp-muted); }
 
         .qp-toggle {
@@ -524,7 +524,8 @@
             transition: transform .15s;
         }
         input:checked + .qp-toggle-track { background: var(--qp-accent); }
-        input:checked + .qp-toggle-track:before { transform: translateX(15px); }
+        input:checked + .qp-toggle-track:before { transform: translateX(15px); background: var(--qp-accent-ink); }
+        .qp-toggle input:focus-visible + .qp-toggle-track { outline: 2px solid var(--qp-accent); outline-offset: 2px; }
 
         /* ── MODAL BUTTONS ── */
         .qp-btn-row { display: flex; gap: 8px; }
@@ -1610,7 +1611,7 @@
                 priceInput.value = newPrice;
                 priceInput.dispatchEvent(new Event('input', { bubbles: true }));
                 priceInput.dispatchEvent(new Event('change', { bubbles: true }));
-                const borderColor = (sellPrice > 0 && newPrice === sellPrice) ? '#f0a35e' : '#7a6bd6';
+                const borderColor = (sellPrice > 0 && newPrice === sellPrice) ? '#f0a35e' : 'var(--qp-accent)';
                 priceInput.style.border = `2px solid ${borderColor}`;
                 setTimeout(() => priceInput.style.border = '', 1000);
                 resolve('updated');

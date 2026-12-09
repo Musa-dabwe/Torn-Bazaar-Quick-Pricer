@@ -5,6 +5,15 @@ The userscript metadata in `torn-bazaar-quick-pricer.user.js` currently declares
 should be tagged (`v2.9.4`, …) and published as GitHub Releases when merged to `main`,
 so users can diff versions and roll back easily.
 
+## Unreleased
+
+- **Graphite UI:** the injected settings, prompts, toasts, bubble and item buttons move
+  from the lavender Pastel system to graphite surfaces with a brass accent. Weights are
+  400 to 600, labels are sentence case, the lock emoji is a key icon, and the spring and
+  looping motion is gone. The design reference is now `docs/graphite-theme.md`.
+- **Accessibility:** muted text, danger text and the off toggle track meet their contrast
+  targets, and the settings toggles show a focus ring.
+
 ## 2.9.4 — 2026-09-25
 
 - **API v2 batching:** fresh cache entries remain local; uncached item IDs are grouped
