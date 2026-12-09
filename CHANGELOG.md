@@ -1,11 +1,11 @@
 # Changelog
 
 The userscript metadata in `torn-bazaar-quick-pricer.user.js` currently declares
-**version 2.9.4**. The project package metadata is kept at the same version. Releases
-should be tagged (`v2.9.4`, …) and published as GitHub Releases when merged to `main`,
+**version 2.9.5**. The project package metadata is kept at the same version. Releases
+should be tagged (`v2.9.5`, …) and published as GitHub Releases when merged to `main`,
 so users can diff versions and roll back easily.
 
-## Unreleased
+## 2.9.5 — 2026-12-09
 
 - **Graphite UI:** the injected settings, prompts, toasts, bubble and item buttons move
   from the lavender Pastel system to graphite surfaces with a brass accent. Weights are

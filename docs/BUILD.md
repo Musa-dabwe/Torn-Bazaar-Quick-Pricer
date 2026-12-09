@@ -2,11 +2,20 @@
 
 ## Overview
 - **Purpose**: Userscript for filling and updating Torn bazaar listings with market-based prices.
-- **Current Version**: 2.9.4
-- **Status**: v2.9.4 current (bubble follow-up documented); API v2 batching/manual
+- **Current Version**: 2.9.5
+- **Status**: v2.9.5 current (graphite UI, readability and focus fixes); API v2 batching/manual
   verification completed; live desktop/PDA smoke test pending as a release gate
 
 ## Development Timeline
+### 2026-12-09 — v2.9.5 graphite UI release
+- Replaced the Pastel lavender UI with the graphite and brass theme. See
+  [graphite-theme.md](graphite-theme.md) for tokens, rules and components.
+- Removed slop: 800/900 weights, uppercase labels, the lock emoji, colored glows,
+  spring motion and the blinking RW marker.
+- Review fixes: contrast on muted, danger and the off toggle, focus ring on toggles,
+  a lavender literal in the price flash, and the Google Fonts weight request.
+- Version bumped to 2.9.5 in the userscript, `package.json`, the lockfile and docs.
+
 ### 2026-09-26 — v2.9.4 clear-state and overlay fixes
 Session: [session-2026-09-26-v2.9.4-clear-state-fixes.md](sessions/session-2026-09-26-v2.9.4-clear-state-fixes.md)
 Brief: Switching the Add Items category now returns the post-fill bubble to **Fill**
