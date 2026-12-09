@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Bazaar Quick Pricer
 // @namespace    http://tampermonkey.net/
-// @version      2.9.4
+// @version      2.9.5
 // @description  Auto-fill bazaar items with market-based pricing (PDA optimized)
 // @author       Zedtrooper [3028329]
 // @license      MIT
@@ -26,9 +26,22 @@
         return;
     }
 
-    const VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '2.9.4';
+    const VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '2.9.5';
 
     const CHANGELOG = Object.freeze([{
+        version: '2.9.5',
+        date: '2026-12-09',
+        // Ordered user-visible-first: the new look leads, then the readability
+        // and focus fixes, then the calmer motion.
+        notes: Object.freeze([
+            'The settings, prompts, toasts, bubble and item buttons use a new graphite theme with a brass accent.',
+            'Text is easier to read: labels are sentence case, weights are lighter, and muted, danger and off-toggle colors meet contrast targets.',
+            'Every control, including the settings toggles, shows a visible focus ring for keyboard use.',
+            'Dialogs and toasts fade in instead of bouncing, and the ranked-war marker no longer blinks.',
+            'The API key note uses a key icon, and each settings row has a dotted line from its label to its toggle.',
+            'The price flash after an update uses the new accent color.'
+        ])
+    }, {
         version: '2.9.4',
         date: '2026-09-25',
         // Ordered user-visible-first: the two behavior changes and the route

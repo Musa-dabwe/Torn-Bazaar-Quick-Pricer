@@ -4,7 +4,7 @@ A userscript for [Torn](https://www.torn.com) that fills your bazaar listings wi
 market-based prices in one click — per item or for the whole page — with configurable
 discounting, NPC-floor protection, and ranked-war weapon detection.
 
-**Current version: 2.9.4** — see the [CHANGELOG](CHANGELOG.md) for the release history.
+**Current version: 2.9.5** — see the [CHANGELOG](CHANGELOG.md) for the release history.
 
 ## Features
 
@@ -45,7 +45,7 @@ discounting, NPC-floor protection, and ranked-war weapon detection.
   - If you navigate away from Add/Manage while a batch is still running, the bubble
     hides at once — including when that batch finishes. Coming back re-renders the
     route state.
-  - The release notes for 2.9.4 open automatically on your first **Add items** visit
+  - The release notes for 2.9.5 open automatically on your first **Add items** visit
     after the update, and once you close them (close button, scrim, or Escape) they
     are not shown again for that version. You can reopen them any time from the info
     button in the settings header.
@@ -95,7 +95,7 @@ to that service.
 Long-press the floating bubble for 350 ms on the **Add items** or **Manage bazaar**
 route (the bubble is hidden elsewhere).
 
-The `info` button in the settings header opens the 2.9.4 release notes **on top of**
+The `info` button in the settings header opens the 2.9.5 release notes **on top of**
 the settings panel, which is also how you reopen them after the first automatic
 display. The changelog owns the top position: its close button, scrim, and Escape all
 dismiss only the notes, leaving the settings panel open with your unsaved edits
