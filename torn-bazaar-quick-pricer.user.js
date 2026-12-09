@@ -340,10 +340,6 @@
             from { transform: translateY(6px); opacity: 0; }
             to   { transform: translateY(0);   opacity: 1; }
         }
-        @keyframes qpDotBlink {
-            0%, 100% { opacity: 1; }
-            50%       { opacity: 0.25; }
-        }
 
         /* ── PER-ITEM BUTTONS ── */
         .qp-item-btn {
@@ -379,7 +375,6 @@
             border: 2px solid var(--qp-surface);
             flex-shrink: 0;
             margin-right: 4px;
-            animation: qpDotBlink 1.2s ease-in-out infinite;
             pointer-events: none;
         }
         .qp-rw-dot.rw-yellow { background: #e8c97e; }
@@ -497,7 +492,9 @@
             padding: 10px 0;
         }
         .qp-toggle-row:not(:last-child) { border-bottom: 1.5px solid var(--qp-border); }
-        .qp-toggle-row__name { font: 600 12px var(--qp-font); color: var(--qp-ink); display: block; }
+        .qp-toggle-row > div:first-child { flex: 1; min-width: 0; }
+        .qp-toggle-row__name { font: 600 12px var(--qp-font); color: var(--qp-ink); display: flex; align-items: baseline; gap: 6px; }
+        .qp-toggle-row__name::after { content: ""; flex: 1; border-bottom: 1px dotted var(--qp-border); transform: translateY(-3px); }
         .qp-toggle-row__desc { font: 500 10px/1.35 var(--qp-font); color: var(--qp-muted); }
 
         .qp-toggle {

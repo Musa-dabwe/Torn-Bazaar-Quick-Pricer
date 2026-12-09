@@ -2392,3 +2392,17 @@ describe('unslop motion and shadows', () => {
             .forEach(selector => expect(css()).toMatch(new RegExp(`${selector.replace('.', '\\.')}:focus-visible\\s*\\{[^}]*outline:\\s*2px`)));
     });
 });
+
+describe('unslop RW dot and leader line', () => {
+    loadScript();
+    const css = () => document.getElementById('qp-style').textContent;
+
+    it('does not blink the RW dot', () => {
+        expect(css()).not.toContain('qpDotBlink');
+        expect(css()).not.toMatch(/infinite/);
+    });
+
+    it('draws a dotted leader between settings labels and values', () => {
+        expect(css()).toMatch(/\.qp-toggle-row__name::after\s*\{[^}]*border-bottom:[^;]*dotted/);
+    });
+});
