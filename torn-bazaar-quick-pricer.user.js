@@ -299,8 +299,8 @@
     ['#qp-style', '#qp-font', '.qp-bubble', '.qp-chip', '.qp-toast-wrap', '.qp-overlay'].forEach(sel =>
         document.querySelectorAll(sel).forEach(el => el.remove()));
 
-    // Nunito is the shared display face of the pastel design system
-    // (see docs/pastel-theme.md) — falls back to system-ui if blocked.
+    // Nunito is the display face of the graphite design system
+    // (see docs/graphite-theme.md) — falls back to system-ui if blocked.
     const fontLink = document.createElement('link');
     fontLink.id = 'qp-font';
     fontLink.rel = 'stylesheet';
@@ -310,7 +310,7 @@
     const style = document.createElement('style');
     style.id = 'qp-style';
     style.textContent = `
-        /* ── PASTEL DESIGN SYSTEM (shared tokens — docs/pastel-theme.md) ── */
+        /* ── GRAPHITE DESIGN SYSTEM (shared tokens — docs/graphite-theme.md) ── */
         :root {
             --qp-accent:        #d9a441;
             --qp-accent-hover:  #c99236;

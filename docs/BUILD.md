@@ -68,7 +68,7 @@ setting, and aligned package metadata to v2.9.3.
   toasts, and route-aware circular bubble.
 - `tests/script.test.js`: Vitest/jsdom tests for pure helpers, settings, cache, pricing,
   item parsing, ranked-war detection, bubble behavior, PDA initialization, and dialogs.
-- `docs/pastel-theme.md`: reference for the current injected design system and UI
+- `docs/graphite-theme.md`: reference for the current injected design system and UI
   components.
 
 ## Bugs Discovered & Fixed
