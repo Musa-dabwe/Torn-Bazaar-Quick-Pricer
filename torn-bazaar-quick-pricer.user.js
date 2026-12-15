@@ -1466,16 +1466,21 @@
     }
 
     /**
-     * Set an element's native tooltip text, suppressing it entirely on
-     * coarse-pointer devices (see isCoarsePointer). Callers keep the same
-     * text on `aria-label`, so the accessible name is unaffected.
+     * Set an element's native tooltip text, removing the attribute entirely on
+     * coarse-pointer devices (see isCoarsePointer) and when there is no text.
+     * An empty `title=""` is not enough: the contract is that touch devices
+     * carry no `title` for Blink to forward to the container view at all.
+     * Callers keep the same text on `aria-label`, so the accessible name is
+     * unaffected.
      * @param {Element} el
      * @param {string} text
-     * @returns {string} the text actually exposed as the tooltip
      */
     function setTooltipText(el, text) {
-        el.title = isCoarsePointer() ? '' : text;
-        return el.title;
+        if (!text || isCoarsePointer()) {
+            el.removeAttribute('title');
+            return;
+        }
+        el.title = text;
     }
 
     /**
@@ -2193,7 +2198,14 @@
             if (rwInfo.isRanked && !(await confirmRwPricing(rwInfo))) return;
             btnInput.disabled = true;
             btnInput.style.opacity = '0.5';
-            fillItemPrice(itemElement).then(() => { btnInput.disabled = false; btnInput.style.opacity = '1'; });
+            fillItemPrice(itemElement).then((filled) => {
+                btnInput.disabled = false;
+                btnInput.style.opacity = '1';
+                // A single row tap has no batch summary to report a failure, and
+                // the button's failure hint is a `title` that touch devices no
+                // longer get. Match the Manage page's per-item failure toast.
+                if (!filled) qpToast(`Could not fetch price for ${getItemName(itemElement) || 'this item'}`, 'error');
+            });
         });
     }
 
@@ -2414,6 +2426,7 @@
             clearAllQuantities,
             clearItemInputs,
             buildItemButton,
+            addQuickPriceButton,
             checkForBazaar,
             init
         };
