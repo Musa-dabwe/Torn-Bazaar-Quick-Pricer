@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { loadScript } from './load-script.js';
 
 const testDir = dirname(fileURLToPath(import.meta.url));
@@ -1757,6 +1757,166 @@ describe('clearAllQuantities', () => {
         QP.clearItemInputs(single.item);
         expect(singleEvents).toEqual(['input', 'keyup']);
         expect(single.quantityControl.value).toBe('');
+    });
+});
+
+// On Android WebView (Torn PDA) the native tooltip behind a `title` attribute
+// is an Android-framework popup anchored to the whole WebView: it can be
+// shown by a long press and, being non-touchable, has no tap-to-dismiss path,
+// so it can strand itself on screen across page/route changes. Coarse-pointer
+// (touch) devices must therefore get no `title` at all; the accessible name
+// stays on `aria-label`. Fine pointers (desktop hover) keep their tooltip.
+describe('native titles on coarse pointers', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '';
+        window.location.hash = '#/add';
+        vi.restoreAllMocks();
+    });
+
+    afterEach(() => {
+        delete window.matchMedia;
+    });
+
+    /** jsdom has no matchMedia; stub only the pointer-coarseness query. */
+    function stubPointerCoarse(coarse) {
+        window.matchMedia = vi.fn(query => ({
+            media: query,
+            matches: coarse && query === '(pointer: coarse)',
+            addEventListener: () => {},
+            removeEventListener: () => {}
+        }));
+    }
+
+    it('gives a newly built item button no native title on a coarse pointer, keeping its aria-label', () => {
+        stubPointerCoarse(true);
+        const { QP } = mountBubble({ tornApiKey: 'abcDEF1234567890' });
+
+        const { btnInput } = QP.buildItemButton(
+            { isRanked: false, bonus: null, rarity: null },
+            {
+                containerClass: 'quick-price-btn',
+                buttonClass: 'qp-item-btn',
+                svg: QP.getMaterialIcon('add'),
+                normalTitle: 'Quick Add / Undo'
+            }
+        );
+
+        expect(btnInput.title).toBe('');
+        expect(btnInput.getAttribute('aria-label')).toBe('Quick Add / Undo');
+    });
+
+    it('gives a newly built RW item button and badge dot no native title on a coarse pointer', () => {
+        stubPointerCoarse(true);
+        const { QP } = mountBubble({ tornApiKey: 'abcDEF1234567890' });
+
+        const { btnContainer, btnInput } = QP.buildItemButton(
+            { isRanked: true, bonus: 'double-edged', rarity: 'yellow' },
+            {
+                containerClass: 'quick-price-btn',
+                buttonClass: 'qp-item-btn',
+                svg: QP.getMaterialIcon('add'),
+                normalTitle: 'Quick Add / Undo'
+            }
+        );
+
+        expect(btnInput.title).toBe('');
+        expect(btnInput.getAttribute('aria-label')).toContain('RW Weapon');
+        expect(btnContainer.querySelector('.qp-rw-dot').title).toBe('');
+    });
+
+    it('clears the native title when a filled row is reset on a coarse pointer', () => {
+        stubPointerCoarse(true);
+        const { QP } = mountBubble({ tornApiKey: 'abcDEF1234567890' });
+        const row = addQuantityRow({ price: '750', quantity: '5' });
+        const wrap = document.createElement('div');
+        wrap.className = 'quick-price-btn';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.classList.add('qp-item-btn', 'qp-btn-red');
+        btn.dataset.mode = 'undo';
+        btn.title = 'Undo Quick Fill';
+        btn.setAttribute('aria-label', btn.title);
+        wrap.appendChild(btn);
+        row.item.appendChild(wrap);
+
+        QP.clearAllQuantities();
+
+        expect(btn.dataset.mode).toBe('add');
+        expect(btn.title).toBe('');
+        expect(btn.getAttribute('aria-label')).toBe('Quick Add / Undo');
+    });
+
+    it('gives the bubble no native title on a coarse pointer, keeping its aria-label', () => {
+        stubPointerCoarse(true);
+        const { bubble } = mountBubble({ tornApiKey: 'abcDEF1234567890' });
+
+        expect(bubble.title).toBe('');
+        // renderBubbleContent replaces the initial label with the route action.
+        expect(bubble.getAttribute('aria-label')).toBe('Quick Fill');
+    });
+
+    it('gives a filled row the undo aria-label but no native title on a coarse pointer', async () => {
+        stubPointerCoarse(true);
+        vi.useFakeTimers();
+        try {
+            const requests = [];
+            const { QP } = mountBubble(
+                { tornApiKey: 'abcDEF1234567890' },
+                options => requests.push(options)
+            );
+            const row = addQuantityRow({ price: '', quantity: '' });
+            const title = document.createElement('div');
+            title.className = 'title-wrap';
+            const imageWrap = document.createElement('div');
+            imageWrap.className = 'image-wrap';
+            const image = document.createElement('img');
+            image.src = 'https://www.torn.com/images/items/206/large.png';
+            imageWrap.appendChild(image);
+            title.appendChild(imageWrap);
+            row.item.prepend(title);
+            const wrap = document.createElement('div');
+            wrap.className = 'quick-price-btn';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'qp-item-btn';
+            btn.dataset.mode = 'add';
+            btn.setAttribute('aria-label', 'Quick Add / Undo');
+            wrap.appendChild(btn);
+            row.item.appendChild(wrap);
+
+            const run = QP.fillAllItems();
+            await vi.advanceTimersByTimeAsync(0);
+            requests[0].onload({ responseText: JSON.stringify({ items: [
+                { id: 206, value: { market_price: 100, sell_price: 90 } }
+            ] }) });
+            await run;
+
+            expect(row.priceInput.value).toBe('100');
+            expect(btn.dataset.mode).toBe('undo');
+            expect(btn.title).toBe('');
+            expect(btn.getAttribute('aria-label')).toBe('Undo Quick Fill');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('keeps native titles on a fine pointer', () => {
+        stubPointerCoarse(false);
+        const { QP, bubble } = mountBubble({ tornApiKey: 'abcDEF1234567890' });
+
+        const { btnInput } = QP.buildItemButton(
+            { isRanked: false, bonus: null, rarity: null },
+            {
+                containerClass: 'quick-price-btn',
+                buttonClass: 'qp-item-btn',
+                svg: QP.getMaterialIcon('add'),
+                normalTitle: 'Quick Add / Undo'
+            }
+        );
+
+        expect(btnInput.title).toBe('Quick Add / Undo');
+        expect(btnInput.getAttribute('aria-label')).toBe('Quick Add / Undo');
+        expect(bubble.title).toBe('Quick Pricer');
     });
 });
 

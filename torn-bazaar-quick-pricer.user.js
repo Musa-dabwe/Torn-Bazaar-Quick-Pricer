@@ -1452,6 +1452,33 @@
     }
 
     /**
+     * Whether the primary pointer is coarse (touch), where the native tooltip
+     * behind a `title` attribute is harmful: Android WebView forwards the
+     * title to the container view's tooltip, which shows as a non-touchable
+     * framework popup on long press and can stay stranded across route
+     * changes. Fine pointers dismiss tooltips reliably, so they keep theirs.
+     * Environments without matchMedia (older engines, jsdom) count as fine.
+     * @returns {boolean}
+     */
+    function isCoarsePointer() {
+        return typeof window.matchMedia === 'function'
+            && window.matchMedia('(pointer: coarse)').matches;
+    }
+
+    /**
+     * Set an element's native tooltip text, suppressing it entirely on
+     * coarse-pointer devices (see isCoarsePointer). Callers keep the same
+     * text on `aria-label`, so the accessible name is unaffected.
+     * @param {Element} el
+     * @param {string} text
+     * @returns {string} the text actually exposed as the tooltip
+     */
+    function setTooltipText(el, text) {
+        el.title = isCoarsePointer() ? '' : text;
+        return el.title;
+    }
+
+    /**
      * Put a row's quick-price button back into its un-filled 'add' mode: drop the
      * red undo styling and icon, and restore the row's normal tooltip, which
      * differs for RW weapons. Both clear paths go through this so a row that was
@@ -1465,10 +1492,11 @@
         btn.classList.remove('qp-btn-red');
         btn.dataset.mode = 'add';
         btn.innerHTML = getMaterialIcon('add');
-        btn.title = rwInfo.isRanked
+        const label = rwInfo.isRanked
             ? `RW Weapon (${rwSkipLabel(rwInfo)}) — click to price manually`
             : 'Quick Add / Undo';
-        btn.setAttribute('aria-label', btn.title);
+        btn.setAttribute('aria-label', label);
+        setTooltipText(btn, label);
     }
 
     /**
@@ -1543,8 +1571,8 @@
                         btn.classList.add('qp-btn-red');
                         btn.dataset.mode = 'undo';
                         btn.innerHTML = getMaterialIcon('undo');
-                        btn.title = 'Undo Quick Fill';
-                        btn.setAttribute('aria-label', btn.title);
+                        btn.setAttribute('aria-label', 'Undo Quick Fill');
+                        setTooltipText(btn, 'Undo Quick Fill');
                     }
                     resolve(true);
                     return;
@@ -1554,11 +1582,11 @@
                     if (btn && btn.dataset.mode !== 'undo') {
                         const prevTitle = btn.title;
                         btn.classList.add('qp-btn-red');
-                        btn.title = 'Price fetch failed — click to retry';
+                        setTooltipText(btn, 'Price fetch failed — click to retry');
                         setTimeout(() => {
                             if (btn.dataset.mode !== 'undo') {
                                 btn.classList.remove('qp-btn-red');
-                                btn.title = prevTitle;
+                                setTooltipText(btn, prevTitle);
                             }
                         }, 2500);
                     }
@@ -1643,18 +1671,20 @@
         const btnInput = document.createElement('button');
         btnInput.innerHTML = svg;
         btnInput.className = buttonClass;
+        let label;
         if (rwInfo.isRanked) {
             const dot = document.createElement('span');
             dot.className = `qp-rw-dot${rwInfo.rarity ? ` rw-${rwInfo.rarity}` : ' rw-unknown'}`;
-            dot.title = rwSkipLabel(rwInfo);
+            setTooltipText(dot, rwSkipLabel(rwInfo));
             btnContainer.appendChild(dot);
             btnContainer.appendChild(btnInput);
-            btnInput.title = `RW Weapon (${rwSkipLabel(rwInfo)}) — click to price manually`;
+            label = `RW Weapon (${rwSkipLabel(rwInfo)}) — click to price manually`;
         } else {
             btnContainer.appendChild(btnInput);
-            btnInput.title = normalTitle;
+            label = normalTitle;
         }
-        btnInput.setAttribute('aria-label', btnInput.title);
+        btnInput.setAttribute('aria-label', label);
+        setTooltipText(btnInput, label);
         return { btnContainer, btnInput };
     }
 
@@ -1986,7 +2016,7 @@
         bubbleEl.setAttribute('role', 'button');
         bubbleEl.setAttribute('tabindex', '0');
         bubbleEl.setAttribute('aria-label', 'Quick Pricer');
-        bubbleEl.setAttribute('title', 'Quick Pricer');
+        setTooltipText(bubbleEl, 'Quick Pricer');
         document.body.appendChild(bubbleEl);
         renderBubbleContent();
         applyBubblePosition();
@@ -2383,6 +2413,7 @@
             fillAllItems,
             clearAllQuantities,
             clearItemInputs,
+            buildItemButton,
             checkForBazaar,
             init
         };
