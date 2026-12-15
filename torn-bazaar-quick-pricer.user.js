@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Bazaar Quick Pricer
 // @namespace    http://tampermonkey.net/
-// @version      2.9.5
+// @version      2.9.6
 // @description  Auto-fill bazaar items with market-based pricing (PDA optimized)
 // @author       Zedtrooper [3028329]
 // @license      MIT
@@ -26,9 +26,18 @@
         return;
     }
 
-    const VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '2.9.5';
+    const VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '2.9.6';
 
     const CHANGELOG = Object.freeze([{
+        version: '2.9.6',
+        date: '2026-12-15',
+        // Ordered user-visible-first: the reported stuck-tooltip bug leads, then
+        // the failure feedback that could no longer live in a touch-invisible title.
+        notes: Object.freeze([
+            'A long press on a quick-add button no longer leaves a stuck "Quick Add / Undo" tooltip on Torn PDA; desktop hover tooltips are unchanged.',
+            'A row that fails to fetch a price now says so in a toast, including on touch devices.'
+        ])
+    }, {
         version: '2.9.5',
         date: '2026-12-09',
         // Ordered user-visible-first: the new look leads, then the readability

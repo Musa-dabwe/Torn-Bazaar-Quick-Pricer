@@ -2,11 +2,23 @@
 
 ## Overview
 - **Purpose**: Userscript for filling and updating Torn bazaar listings with market-based prices.
-- **Current Version**: 2.9.5
-- **Status**: v2.9.5 current (graphite UI, readability and focus fixes); API v2 batching/manual
-  verification completed; live desktop/PDA smoke test pending as a release gate
+- **Current Version**: 2.9.6
+- **Status**: v2.9.6 current (PDA stuck-tooltip fix); the graphite UI, API v2
+  batching/manual verification and the live desktop/PDA smoke test are inherited
+  release gates — the tooltip fix still needs a real-device Torn PDA confirmation
 
 ## Development Timeline
+### 2026-12-15 — v2.9.6 PDA tooltip fix
+Session: [session-2026-12-15-v2.9.6-pda-tooltip.md](sessions/session-2026-12-15-v2.9.6-pda-tooltip.md)
+- Issue #30: Android WebView forwards an element's `title` to the container view's
+  framework tooltip, which cannot be tapped away and can strand itself across SPA
+  route changes. Every title write now goes through `setTooltipText`, which removes
+  the attribute on coarse pointers and whenever there is no text; `aria-label`
+  carries the accessible name and fine pointers keep their hover tooltips.
+- A single tapped row that fails to fetch a price now reports it in a toast, since
+  the old failure hint lived only in a `title` that touch devices no longer get.
+- Version bumped to 2.9.6 in the userscript, `package.json`, the lockfile and docs.
+
 ### 2026-12-09 — v2.9.5 graphite UI release
 - Replaced the Pastel lavender UI with the graphite and brass theme. See
   [graphite-theme.md](graphite-theme.md) for tokens, rules and components.

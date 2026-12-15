@@ -892,7 +892,7 @@ function addQuantityRow({ price = '', quantity = '', checked = false, checkbox =
  */
 function mountBubble(storage = {}, requestHandler = () => {}) {
     const { QP, storage: loadedStorage } = loadScript(
-        { changelogSeenVersion: '2.9.5', ...storage },
+        { changelogSeenVersion: '2.9.6', ...storage },
         requestHandler
     );
     const bubble = QP.createFloatingBubble();
@@ -1245,15 +1245,11 @@ describe('route-aware circular bubble', () => {
         expect(document.querySelector('.qp-toast')?.textContent).toContain('No items found to fill!');
     });
 
-    it('opens and closes the local v2.9.5 changelog by button, scrim, and Escape', () => {
+    it('opens and closes the local v2.9.6 changelog by button, scrim, and Escape', () => {
         const { QP } = loadScript();
         const expectedNotes = [
-            /graphite theme with a brass accent/i,
-            /labels are sentence case, weights are lighter/i,
-            /visible focus ring/i,
-            /fade in instead of bouncing/i,
-            /key icon, and each settings row/i,
-            /price flash after an update/i
+            /stuck "Quick Add \/ Undo" tooltip/i,
+            /fails to fetch a price now says so in a toast/i
         ];
 
         for (const close of [
@@ -1264,7 +1260,7 @@ describe('route-aware circular bubble', () => {
             QP.showChangelog();
             const overlay = document.querySelector('.qp-overlay');
             expect(overlay).toBeTruthy();
-            expect(overlay.textContent).toContain('2.9.5');
+            expect(overlay.textContent).toContain('2.9.6');
             expectedNotes.forEach(note => expect(overlay.textContent).toMatch(note));
             expect(overlay.querySelector('[role="dialog"]')).toBeTruthy();
             close(overlay);
@@ -1394,7 +1390,7 @@ describe('first-Add changelog gate', () => {
         const fresh = loadScript();
         expect(fresh.QP.shouldShowChangelogForVersion()).toBe(true);
         fresh.QP.markChangelogSeen();
-        expect(fresh.storage.changelogSeenVersion).toBe('2.9.5');
+        expect(fresh.storage.changelogSeenVersion).toBe('2.9.6');
         expect(fresh.QP.shouldShowChangelogForVersion()).toBe(false);
 
         const upgraded = loadScript({ changelogSeenVersion: '2.9.3' });
@@ -1410,13 +1406,13 @@ describe('first-Add changelog gate', () => {
         expect(document.querySelector('.qp-head__title')?.textContent).toBe("What's new");
 
         document.querySelector('#qpChangelogClose').click();
-        expect(storage.changelogSeenVersion).toBe('2.9.5');
+        expect(storage.changelogSeenVersion).toBe('2.9.6');
         expect(document.querySelectorAll('.qp-overlay')).toHaveLength(0);
 
         QP.updateBubbleState();
         QP.renderBubbleContent();
         expect(document.querySelectorAll('.qp-overlay')).toHaveLength(0);
-        expect(storage.changelogSeenVersion).toBe('2.9.5');
+        expect(storage.changelogSeenVersion).toBe('2.9.6');
         expect(bubble.textContent).toBe('Fill');
     });
 
@@ -1449,7 +1445,7 @@ describe('first-Add changelog gate', () => {
         window.location.hash = '#/add';
         // A fresh script instance: the gate must key off persisted storage, not
         // in-memory state carried over from the session that saw the changelog.
-        const { QP, storage } = loadScript({ changelogSeenVersion: '2.9.5', tornApiKey: 'abcDEF1234567890' });
+        const { QP, storage } = loadScript({ changelogSeenVersion: '2.9.6', tornApiKey: 'abcDEF1234567890' });
 
         QP.init();
         window.dispatchEvent(new window.HashChangeEvent('hashchange'));
@@ -1457,7 +1453,7 @@ describe('first-Add changelog gate', () => {
         QP.renderBubbleContent();
 
         expect(document.querySelectorAll('.qp-overlay')).toHaveLength(0);
-        expect(storage.changelogSeenVersion).toBe('2.9.5');
+        expect(storage.changelogSeenVersion).toBe('2.9.6');
         expect(QP.shouldShowChangelogForVersion()).toBe(false);
     });
 
@@ -1470,7 +1466,7 @@ describe('first-Add changelog gate', () => {
         const { QP } = loadScript();
         QP.showChangelog();
         const version = document.querySelector('.qp-changelog__version');
-        expect(version.textContent.startsWith('2.9.5 ·')).toBe(true);
+        expect(version.textContent.startsWith('2.9.6 ·')).toBe(true);
         expect(version.textContent).not.toContain('2.9.3');
     });
 
@@ -1482,7 +1478,7 @@ describe('first-Add changelog gate', () => {
             const { QP, storage } = loadScript();
             QP.showChangelog();
             close(document.querySelector('.qp-overlay'));
-            expect(storage.changelogSeenVersion).toBe('2.9.5');
+            expect(storage.changelogSeenVersion).toBe('2.9.6');
         }
     });
 
@@ -1532,7 +1528,7 @@ describe('first-Add changelog gate', () => {
         expect(document.querySelector('.qp-head__title')?.textContent).toBe("What's new");
 
         document.querySelector('#qpChangelogClose').click();
-        expect(storage.changelogSeenVersion).toBe('2.9.5');
+        expect(storage.changelogSeenVersion).toBe('2.9.6');
     });
 });
 
@@ -2460,25 +2456,21 @@ describe('Fill and clear bubble actions', () => {
     });
 });
 
-describe('v2.9.5 changelog order and settings info action', () => {
+describe('v2.9.6 changelog order and settings info action', () => {
     beforeEach(() => {
         document.body.innerHTML = '';
         window.location.hash = '';
         vi.restoreAllMocks();
     });
 
-    it('lists the user-visible v2.9.5 changes first, in priority order', () => {
+    it('lists the user-visible v2.9.6 changes first, in priority order', () => {
         const { QP } = loadScript();
         QP.showChangelog();
         const items = [...document.querySelectorAll('.qp-changelog__list li')].map(li => li.textContent);
 
         const order = [
-            /graphite theme with a brass accent/i,
-            /labels are sentence case, weights are lighter/i,
-            /visible focus ring/i,
-            /fade in instead of bouncing/i,
-            /key icon, and each settings row/i,
-            /price flash after an update/i
+            /stuck "Quick Add \/ Undo" tooltip/i,
+            /fails to fetch a price now says so in a toast/i
         ];
         expect(items).toHaveLength(order.length);
         order.forEach((note, index) => expect(items[index]).toMatch(note));
@@ -2520,7 +2512,7 @@ describe('v2.9.5 changelog order and settings info action', () => {
         expect(overlays).toHaveLength(2);
         expect(overlays[0]).toBe(settingsOverlay);
         expect(overlays[1].querySelector('.qp-head__title')?.textContent).toBe("What's new");
-        expect(overlays[1].querySelector('.qp-changelog__list li')?.textContent).toMatch(/graphite theme with a brass accent/i);
+        expect(overlays[1].querySelector('.qp-changelog__list li')?.textContent).toMatch(/stuck "Quick Add \/ Undo" tooltip/i);
     });
 
     it.each([
@@ -2542,7 +2534,7 @@ describe('v2.9.5 changelog order and settings info action', () => {
         expect(document.querySelectorAll('.qp-overlay')).toHaveLength(1);
         expect(document.querySelector('.qp-overlay')).toBe(settingsOverlay);
         expect(document.body.contains(settingsOverlay)).toBe(true);
-        expect(storage.changelogSeenVersion).toBe('2.9.5');
+        expect(storage.changelogSeenVersion).toBe('2.9.6');
 
         // Interactive: editing and saving still works, and saving closes settings.
         const apiInput = settingsOverlay.querySelector('#qpApiKey');

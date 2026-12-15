@@ -1,9 +1,18 @@
 # Changelog
 
 The userscript metadata in `torn-bazaar-quick-pricer.user.js` currently declares
-**version 2.9.5**. The project package metadata is kept at the same version. Releases
-should be tagged (`v2.9.5`, …) and published as GitHub Releases when merged to `main`,
+**version 2.9.6**. The project package metadata is kept at the same version. Releases
+should be tagged (`v2.9.6`, …) and published as GitHub Releases when merged to `main`,
 so users can diff versions and roll back easily.
+
+## 2.9.6 — 2026-12-15
+
+- **Stuck PDA tooltip:** the native `title` text is removed entirely on coarse-pointer
+  (touch) devices, so a long press on a quick-add button can no longer raise Android
+  WebView's framework tooltip that survived route changes. `aria-label` keeps the
+  accessible name and desktop hover tooltips are unchanged.
+- **Failure feedback:** a row whose price fetch fails now reports it in a toast,
+  including on touch devices, where the old failure hint was only a `title`.
 
 ## 2.9.5 — 2026-12-09
 
