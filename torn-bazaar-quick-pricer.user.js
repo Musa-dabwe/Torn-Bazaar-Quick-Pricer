@@ -844,6 +844,9 @@
         overlay.querySelector('#qpCancel').onclick = closePrompt;
         overlay.onclick = (e) => { if (e.target === overlay) closePrompt(); };
         wireOverlayA11y(overlay, closePrompt);
+        // Without focus inside the dialog, Escape and the Tab trap never see a
+        // keydown and the user tabs through the page behind the scrim instead.
+        apiInput.focus();
     }
 
     /** The version the user has already been shown the changelog for. */
@@ -1103,6 +1106,7 @@
         });
         overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
         wireOverlayA11y(overlay, () => overlay.remove());
+        overlay.querySelector('#qpCancel').focus();
     }
 
     // =====================================================================
@@ -1182,7 +1186,7 @@
     let requestQueueTimer = null;
     let nextRequestAt = 0;
 
-    const REQUEST_SPACING_MS = 600;         // ≤100 req/min, Torn's documented limit
+    const REQUEST_SPACING_MS = 700;         // ≈86 req/min, headroom under Torn's shared 100/min
     const REQUEST_TIMEOUT_MS = 15000;
     const RATE_LIMIT_RETRY_DELAY_MS = 5000;
     const RATE_LIMIT_MAX_RETRIES = 2;
@@ -1215,6 +1219,15 @@
         const ids = Array.from(pendingRequests.keys());
         ids.forEach(id => finishRequest(id, { marketValue: 0, sellPrice: 0 }));
         isProcessingQueue = false;
+    }
+
+    /**
+     * Clear a fatal-error halt. Called at the start of a user-initiated run so a
+     * retry is possible, but never automatically: a batch that is still sending
+     * requests must not un-halt itself between items and hammer the API.
+     */
+    function resetQueueHalt() {
+        queueHalted = false;
     }
 
     function processRequestQueue() {
@@ -1273,6 +1286,14 @@
                                 return;
                             }
                             console.warn(`[BazaarQuickPricer] API error ${code}: ${data.error.error}`);
+                            // A rate-limited batch is not retried as one request
+                            // per item: that multiplies traffic against the very
+                            // limit that failed and makes recovery slower.
+                            if (code === 5) {
+                                itemIds.forEach(itemId => finishRequest(itemId, { marketValue: 0, sellPrice: 0 }));
+                                releaseAndContinue(REQUEST_SPACING_MS);
+                                return;
+                            }
                             fallbackOnce();
                             return;
                         }
@@ -1376,11 +1397,9 @@
             pendingRequests.get(itemId).push(callback);
             return;
         }
-        // A halted queue gets a fresh chance once the previous run has fully drained
-        // (e.g. the user fixed their API key in Settings).
-        if (queueHalted && requestQueue.length === 0 && pendingRequests.size === 0) {
-            queueHalted = false;
-        }
+        // A halted queue stays halted until a user action calls resetQueueHalt().
+        // Re-clearing here let a batch loop slip one request through between
+        // items, producing a failed request and toast for every remaining row.
         pendingRequests.set(itemId, [callback]);
         requestQueue.push({ type: 'v2-batch', itemIds: [itemId], retries: 0 });
         scheduleRequestQueue();
@@ -1661,7 +1680,8 @@
                 priceInput.disabled = false;
                 priceInput.style.opacity = '1';
                 if (marketValue <= 0) {
-                    qpToast(`Could not fetch price for ${itemName || 'this item'}`, 'error');
+                    // The fatal-error toast covers every row of that run.
+                    if (!queueHalted) qpToast(`Could not fetch price for ${itemName || 'this item'}`, 'error');
                     resolve('failed');
                     return;
                 }
@@ -1696,6 +1716,7 @@
         const btnContainer = document.createElement('div');
         btnContainer.className = containerClass;
         const btnInput = document.createElement('button');
+        btnInput.type = 'button';
         btnInput.innerHTML = svg;
         btnInput.className = buttonClass;
         let label;
@@ -1724,7 +1745,6 @@
             processedManageItems.add(manageItem);
             return;
         }
-        processedManageItems.add(manageItem);
         const image = manageItem.querySelector('img');
         if (!image) return;
         const itemId = getItemIdFromImage(image);
@@ -1741,12 +1761,16 @@
         priceDiv.style.display = 'flex';
         priceDiv.style.alignItems = 'center';
         priceDiv.appendChild(btnContainer);
+        // Only now is the row usable. Marking it before the image/id checks meant
+        // a lazily rendered row was skipped forever with no button.
+        processedManageItems.add(manageItem);
 
         btnInput.addEventListener('click', async function(event) {
             event.stopPropagation();
             event.preventDefault();
             if (!CONFIG.apiKey) { showApiKeyPrompt(); return; }
             if (rwInfo.isRanked && !(await confirmRwPricing(rwInfo))) return;
+            resetQueueHalt(); // an explicit row click is a fresh attempt
             updateManageItemPrice(priceDiv, itemId, getItemName(manageItem));
         });
     }
@@ -1803,6 +1827,7 @@
     }
 
     async function updateAllManagePrices() {
+        resetQueueHalt();
         setBubbleBusy(true, '0%');
 
         // Only the rows Torn has already rendered are processed. If more may be
@@ -1832,6 +1857,7 @@
 
         let updated = 0, failed = 0, done = 0;
         for (const { priceDiv, itemId, itemName } of work) {
+            if (queueHalted) break; // fatal API error: stop the run, not just this row
             done++;
             updateBubbleProgress(`${done}/${work.length}`);
             const result = await updateManageItemPrice(priceDiv, itemId, itemName);
@@ -1840,6 +1866,9 @@
         }
 
         setBubbleBusy(false);
+        // handleFatal already showed the single error toast and failed the queue;
+        // a batch summary here would stack a second message on top of it.
+        if (queueHalted) return;
         let msg = `Updated ${updated} of ${work.length} item price${work.length === 1 ? '' : 's'}`;
         if (skippedRw > 0) msg += ` — ${skippedRw} RW weapon${skippedRw > 1 ? 's' : ''} skipped`;
         if (skippedDollar > 0) msg += ` — ${skippedDollar} $1 item${skippedDollar > 1 ? 's' : ''} skipped`;
@@ -2186,12 +2215,13 @@
         const descriptionCont = itemElement.querySelector(SELECTORS.itemDescription);
         if (!descriptionCont) return;
         if (descriptionCont.querySelector('.quick-price-btn')) { processedItems.add(itemElement); return; }
-        processedItems.add(itemElement);
         const image = itemElement.querySelector(SELECTORS.itemImage);
         if (!image) return;
         const itemId = getItemIdFromImage(image);
         if (!itemId) return;
-        const amountDiv = itemElement.querySelector('div.amount-main-wrap');
+        // Same amount-wrap selector as fillItemPrice: Torn serves both the legacy
+        // `amount-main-wrap` layout and hashed `amount___` classnames.
+        const amountDiv = itemElement.querySelector(SELECTORS.amountWrap);
         if (!amountDiv) return;
         const priceInputs = amountDiv.querySelectorAll(SELECTORS.priceInputs);
         if (priceInputs.length === 0) return;
@@ -2208,6 +2238,9 @@
         descriptionCont.style.display = 'flex';
         descriptionCont.style.alignItems = 'center';
         descriptionCont.appendChild(btnContainer);
+        // Marked only after the button is actually in the DOM, so an incomplete
+        // row is retried on the next mutation instead of being skipped forever.
+        processedItems.add(itemElement);
 
         btnInput.addEventListener('click', async function(event) {
             event.stopPropagation();
@@ -2218,6 +2251,7 @@
             }
             if (!CONFIG.apiKey) { showApiKeyPrompt(); return; }
             if (rwInfo.isRanked && !(await confirmRwPricing(rwInfo))) return;
+            resetQueueHalt(); // an explicit row click is a fresh attempt
             btnInput.disabled = true;
             btnInput.style.opacity = '0.5';
             fillItemPrice(itemElement).then((filled) => {
@@ -2226,12 +2260,13 @@
                 // A single row tap has no batch summary to report a failure, and
                 // the button's failure hint is a `title` that touch devices no
                 // longer get. Match the Manage page's per-item failure toast.
-                if (!filled) qpToast(`Could not fetch price for ${getItemName(itemElement) || 'this item'}`, 'error');
+                if (!filled && !queueHalted) qpToast(`Could not fetch price for ${getItemName(itemElement) || 'this item'}`, 'error');
             });
         });
     }
 
     async function fillAllItems() {
+        resetQueueHalt();
         setBubbleBusy(true, '0%');
         // Same as Update All: only the rows Torn has already rendered are
         // processed; rows below the fold aren't in the DOM until scrolled to.
@@ -2255,6 +2290,9 @@
         }));
         await Promise.all(promises);
         setBubbleBusy(false);
+        // A fatal error fails every pending fill; the single error toast is
+        // already up, so leave the bubble in its normal state and say no more.
+        if (queueHalted) return;
         // The batch settled: the Add bubble now offers to clear the prices and
         // quantities it just wrote, whatever the individual fill results were.
         setBubbleMode('clear');
@@ -2421,6 +2459,7 @@
             buildV2ItemsUrl,
             parseV2ItemsResponse,
             fetchItemData,
+            resetQueueHalt,
             getCachedPrice,
             cachePrice,
             clearPriceCache,
@@ -2445,6 +2484,7 @@
             markChangelogSeen,
             showSettingsPanel,
             fillAllItems,
+            updateAllManagePrices,
             clearAllQuantities,
             clearItemInputs,
             buildItemButton,
