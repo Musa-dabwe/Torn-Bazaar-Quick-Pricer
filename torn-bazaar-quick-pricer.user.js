@@ -1249,6 +1249,7 @@
         const ids = Array.from(pendingRequests.keys());
         ids.forEach(id => finishRequest(id, { marketValue: 0, sellPrice: 0 }));
         isProcessingQueue = false;
+        activeRequest = null;
     }
 
     /**
@@ -1720,8 +1721,8 @@
 
     /**
      * Fetch the market price for one manage-page item and write it into the input.
-     * @returns {Promise<'updated'|'declined'|'failed'>} what actually happened, so
-     *          batch runs can report real counts instead of attempts.
+     * @returns {Promise<'updated'|'declined'|'failed'|'cancelled'>} what actually
+     *          happened, so batch runs can report real counts instead of attempts.
      */
     function updateManageItemPrice(priceDiv, itemId, itemName) {
         return new Promise((resolve) => {

@@ -3434,6 +3434,33 @@ describe('route changes cancel in-flight work', () => {
         }
     });
 
+    it('aborts the in-flight request when a route change cancels it', async () => {
+        vi.useFakeTimers();
+        try {
+            const requests = [];
+            const abort = vi.fn();
+            const { QP } = loadScript({ tornApiKey: apiKey }, options => {
+                requests.push(options);
+                return { abort };
+            });
+            QP.createFloatingBubble();
+            showManageRows([206]);
+
+            const run = QP.updateAllManagePrices();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(requests).toHaveLength(1);
+
+            leavePage();
+            expect(abort).toHaveBeenCalledTimes(1);
+
+            await vi.advanceTimersByTimeAsync(1000);
+            await run;
+            expect(requests).toHaveLength(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('does not cancel on a hash change within the same route', async () => {
         vi.useFakeTimers();
         try {
