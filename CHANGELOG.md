@@ -1,9 +1,34 @@
 # Changelog
 
 The userscript metadata in `torn-bazaar-quick-pricer.user.js` currently declares
-**version 2.9.6**. The project package metadata is kept at the same version. Releases
-should be tagged (`v2.9.6`, …) and published as GitHub Releases when merged to `main`,
+**version 2.9.7**. The project package metadata is kept at the same version. Releases
+should be tagged (`v2.9.7`, …) and published as GitHub Releases when merged to `main`,
 so users can diff versions and roll back easily.
+
+## 2.9.7 — 2026-12-16
+
+- **Fatal errors stop the run:** Torn API errors 2, 8 and 9 (incorrect key, IP block,
+  API disabled) now end a batch after one message. The queue stays halted until a
+  later user action, so the remaining rows no longer produce a failed request and
+  toast each.
+- **Route cancellation:** leaving the Add/Manage route cancels queued and in-flight
+  price requests, dismisses an open confirmation dialog, and settles the batch so the
+  bubble is usable when you return. A late response from a cancelled request is
+  ignored.
+- **Pacing:** requests are 700 ms apart for headroom under Torn's shared
+  100 requests/minute limit. A rate-limited v2 batch fails in place instead of being
+  fanned out into one v1 request per item.
+- **Button coverage:** add-page rows using Torn's hashed `amount___` / `price___`
+  classnames get a Quick Add button, and a row first seen before its image or price
+  input rendered is retried instead of skipped forever.
+- **Settings and dialogs:** stored discount and cache lifetime are clamped on read
+  and write (cache 1–120 minutes), the four toggles have accessible names, the API
+  key and settings dialogs take focus on open, and `qpConfirm` text is rendered
+  literally. Injected item buttons are `type="button"`.
+- **Caching:** a corrupt stored cache timeout can no longer become `NaN` and disable
+  both cache hits and pruning.
+- Internal: the v2 batch merge leaves unconsumed IDs queued, and the unused
+  `.qp-on` toggle class was removed.
 
 ## 2.9.6 — 2026-12-15
 

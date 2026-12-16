@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Bazaar Quick Pricer
 // @namespace    http://tampermonkey.net/
-// @version      2.9.6
+// @version      2.9.7
 // @description  Auto-fill bazaar items with market-based pricing (PDA optimized)
 // @author       Zedtrooper [3028329]
 // @license      MIT
@@ -27,9 +27,21 @@
         return;
     }
 
-    const VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '2.9.6';
+    const VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '2.9.7';
 
     const CHANGELOG = Object.freeze([{
+        version: '2.9.7',
+        date: '2026-12-16',
+        // Ordered user-visible-first: stopping wasted requests after a fatal
+        // error leads, then cancellation, pacing, button coverage, and settings.
+        notes: Object.freeze([
+            'A fatal Torn API error — bad key, IP block, or disabled API — now stops a batch after a single message instead of retrying every remaining item.',
+            'Leaving the bazaar page cancels queued price requests, so abandoned work no longer spends your API limit.',
+            'Prices are requested 700 ms apart for headroom under Torn\'s shared 100/minute limit, and a rate-limited batch is no longer retried as one request per item.',
+            'Add-page rows using Torn\'s newer classnames now get a Quick Add button, and rows that finish rendering late are retried.',
+            'Settings toggles have accessible names, dialogs take focus when they open, and a corrupt cache setting can no longer disable caching.'
+        ])
+    }, {
         version: '2.9.6',
         date: '2026-12-15',
         // Ordered user-visible-first: the reported stuck-tooltip bug leads, then
