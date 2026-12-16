@@ -34,7 +34,7 @@
         // Ordered user-visible-first: the reported stuck-tooltip bug leads, then
         // the failure feedback that could no longer live in a touch-invisible title.
         notes: Object.freeze([
-            'A long press on a quick-add button no longer leaves a stuck "Quick Add / Undo" tooltip on Torn PDA; desktop hover tooltips are unchanged.',
+            'A tap or long press on a quick-add button no longer leaves a stuck "Quick Add / Undo" tooltip on Torn PDA; hover tooltips remain on non-touch desktops.',
             'A row that fails to fetch a price now says so in a toast, including on touch devices.'
         ])
     }, {
@@ -1475,17 +1475,30 @@
     }
 
     /**
+     * Whether the device has touch input at all, whatever the primary pointer
+     * is. Android WebView can synthesize the hover that raises the container's
+     * tooltip from a plain tap, and some WebViews misreport `(pointer: coarse)`,
+     * so hybrid devices count as touch here too.
+     * @returns {boolean}
+     */
+    function isTouchCapable() {
+        const anyCoarse = typeof window.matchMedia === 'function'
+            && window.matchMedia('(any-pointer: coarse)').matches;
+        return anyCoarse || window.navigator.maxTouchPoints > 0;
+    }
+
+    /**
      * Set an element's native tooltip text, removing the attribute entirely on
-     * coarse-pointer devices (see isCoarsePointer) and when there is no text.
-     * An empty `title=""` is not enough: the contract is that touch devices
-     * carry no `title` for Blink to forward to the container view at all.
-     * Callers keep the same text on `aria-label`, so the accessible name is
-     * unaffected.
+     * touch-capable devices (see isCoarsePointer and isTouchCapable) and when
+     * there is no text. An empty `title=""` is not enough: the contract is
+     * that touch devices carry no `title` for Blink to forward to the container
+     * view at all. Callers keep the same text on `aria-label`, so the
+     * accessible name is unaffected.
      * @param {Element} el
      * @param {string} text
      */
     function setTooltipText(el, text) {
-        if (!text || isCoarsePointer()) {
+        if (!text || isCoarsePointer() || isTouchCapable()) {
             el.removeAttribute('title');
             return;
         }

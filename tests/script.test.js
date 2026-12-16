@@ -1922,6 +1922,54 @@ describe('native titles on coarse pointers', () => {
         expect(bubble.title).toBe('Quick Pricer');
     });
 
+    it('gives no native title when the engine reports touch points despite a fine pointer', () => {
+        stubPointerCoarse(false);
+        Object.defineProperty(window.navigator, 'maxTouchPoints', { value: 5, configurable: true });
+        try {
+            const { QP } = mountBubble({ tornApiKey: 'abcDEF1234567890' });
+
+            const { btnInput } = QP.buildItemButton(
+                { isRanked: false, bonus: null, rarity: null },
+                {
+                    containerClass: 'quick-price-btn',
+                    buttonClass: 'qp-item-btn',
+                    svg: QP.getMaterialIcon('add'),
+                    normalTitle: 'Quick Add / Undo'
+                }
+            );
+
+            expect(btnInput.title).toBe('');
+            expect(btnInput.hasAttribute('title')).toBe(false);
+            expect(btnInput.getAttribute('aria-label')).toBe('Quick Add / Undo');
+        } finally {
+            delete window.navigator.maxTouchPoints;
+        }
+    });
+
+    it('gives no native title when only any-pointer reports coarse despite a fine pointer', () => {
+        window.matchMedia = vi.fn(query => ({
+            media: query,
+            matches: query === '(any-pointer: coarse)',
+            addEventListener: () => {},
+            removeEventListener: () => {}
+        }));
+        const { QP, bubble } = mountBubble({ tornApiKey: 'abcDEF1234567890' });
+
+        const { btnInput } = QP.buildItemButton(
+            { isRanked: false, bonus: null, rarity: null },
+            {
+                containerClass: 'quick-price-btn',
+                buttonClass: 'qp-item-btn',
+                svg: QP.getMaterialIcon('add'),
+                normalTitle: 'Quick Add / Undo'
+            }
+        );
+
+        expect(btnInput.hasAttribute('title')).toBe(false);
+        expect(bubble.hasAttribute('title')).toBe(false);
+        expect(btnInput.getAttribute('aria-label')).toBe('Quick Add / Undo');
+    });
+
     it('keeps the RW badge dot title on a fine pointer', () => {
         stubPointerCoarse(false);
         const { QP } = mountBubble({ tornApiKey: 'abcDEF1234567890' });

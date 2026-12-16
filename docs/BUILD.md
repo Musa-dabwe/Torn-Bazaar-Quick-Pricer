@@ -11,10 +11,14 @@
 ### 2026-12-15 — v2.9.6 PDA tooltip fix
 Session: [session-2026-12-15-v2.9.6-pda-tooltip.md](sessions/session-2026-12-15-v2.9.6-pda-tooltip.md)
 - Issue #30: Android WebView forwards an element's `title` to the container view's
-  framework tooltip, which cannot be tapped away and can strand itself across SPA
-  route changes. Every title write now goes through `setTooltipText`, which removes
-  the attribute on coarse pointers and whenever there is no text; `aria-label`
-  carries the accessible name and fine pointers keep their hover tooltips.
+  tooltip. Device testing showed a plain tap also raises it (Chromium synthesizes
+  hover on touch), an empty-canvas tap dismisses it, another long press replaces it,
+  and a route change can strand it. Every title write goes through `setTooltipText`,
+  which removes the attribute whenever there is no text or the device is
+  touch-capable — `(pointer: coarse)`, `(any-pointer: coarse)`, or
+  `navigator.maxTouchPoints > 0` — so a WebView that misreports the primary pointer
+  is still covered. `aria-label` carries the accessible name; non-touch desktops
+  keep their hover tooltips.
 - A single tapped row that fails to fetch a price now reports it in a toast, since
   the old failure hint lived only in a `title` that touch devices no longer get.
 - Version bumped to 2.9.6 in the userscript, `package.json`, the lockfile and docs.

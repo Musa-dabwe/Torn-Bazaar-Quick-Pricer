@@ -7,10 +7,11 @@ so users can diff versions and roll back easily.
 
 ## 2.9.6 — 2026-12-15
 
-- **Stuck PDA tooltip:** the native `title` text is removed entirely on coarse-pointer
-  (touch) devices, so a long press on a quick-add button can no longer raise Android
-  WebView's framework tooltip that survived route changes. `aria-label` keeps the
-  accessible name and desktop hover tooltips are unchanged.
+- **Stuck PDA tooltip:** the native `title` attribute is removed entirely on
+  touch-capable devices — `(pointer: coarse)`, `(any-pointer: coarse)`, or
+  `navigator.maxTouchPoints > 0` — so a tap or long press on a quick-add button can no
+  longer raise Android WebView's tooltip that survived route changes. `aria-label`
+  keeps the accessible name, and hover tooltips remain on non-touch desktops.
 - **Failure feedback:** a row whose price fetch fails now reports it in a toast,
   including on touch devices, where the old failure hint was only a `title`.
 
