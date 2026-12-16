@@ -3264,6 +3264,13 @@ describe('userscript metadata', () => {
     });
 });
 
+describe('decorative SVG icons do not receive pointer events', () => {
+    it('disables pointer events on overlay and item-button SVG icons', () => {
+        const script = readFileSync(resolve(testDir, '../torn-bazaar-quick-pricer.user.js'), 'utf8');
+        expect(script).toMatch(/\.qp-overlay svg\s*,\s*\.qp-item-btn svg\s*\{[^}]*pointer-events:\s*none\s*;[^}]*\}/);
+    });
+});
+
 describe('batch merge leaves no item behind', () => {
     it('keeps the unconsumed tail queued for the next request', () => {
         const { QP } = loadScript();

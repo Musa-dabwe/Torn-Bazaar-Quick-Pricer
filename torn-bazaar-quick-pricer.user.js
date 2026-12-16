@@ -404,6 +404,10 @@
         }
         .qp-item-btn.qp-btn-red:hover { background: var(--qp-danger-hover) !important; }
         .qp-item-btn svg { width: 18px; height: 18px; display: block; }
+        /* Icons are decorative: Torn PDA's container click listener expects an
+           HTML target and throws on SVG className (an SVGAnimatedString). */
+        .qp-overlay svg,
+        .qp-item-btn svg { pointer-events: none; }
 
         .quick-price-btn, .quick-update-price-btn {
             display: flex; align-items: center; flex-shrink: 0;
