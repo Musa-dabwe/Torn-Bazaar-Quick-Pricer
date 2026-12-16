@@ -679,14 +679,6 @@
     // UI HELPERS
     // =====================================================================
 
-    function wireToggleRowLabel(overlay, checkboxId) {
-        const checkbox = overlay.querySelector('#' + checkboxId);
-        const label = checkbox.closest('.qp-toggle-row').querySelector('span');
-        const sync = () => label.classList.toggle('qp-on', checkbox.checked);
-        sync();
-        checkbox.addEventListener('change', sync);
-    }
-
     /** Show/hide toggle for the API key input (click or Enter/Space). */
     function wireEyeToggle(overlay, apiInput) {
         const eyeToggle = overlay.querySelector('#qpEyeToggle');
@@ -1053,10 +1045,6 @@
             </div>
         `;
         document.body.appendChild(overlay);
-        wireToggleRowLabel(overlay, 'qpNpcCheck');
-        wireToggleRowLabel(overlay, 'qpRwCheck');
-        wireToggleRowLabel(overlay, 'qpDollarCheck');
-        wireToggleRowLabel(overlay, 'qpBelowMarket');
 
         // Keep the number-cell label honest about which direction the % applies.
         const belowMarketToggle = overlay.querySelector('#qpBelowMarket');
@@ -1161,6 +1149,24 @@
 
     const V2_BATCH_SIZE = 10;
 
+    /**
+     * Top up `itemIds` to V2_BATCH_SIZE from queued v2 batches. An entry is
+     * consumed in place and its unconsumed tail stays queued: dropping it would
+     * leave those items' callbacks in pendingRequests forever, so their batch
+     * promises would never settle. Stops at the first non-v2 entry to preserve
+     * queue order.
+     */
+    function mergeQueuedV2Items(itemIds, queue) {
+        while (itemIds.length < V2_BATCH_SIZE && queue[0]?.type === 'v2-batch') {
+            const next = queue[0];
+            const take = next.itemIds.slice(0, V2_BATCH_SIZE - itemIds.length);
+            next.itemIds = next.itemIds.slice(take.length);
+            if (next.itemIds.length === 0) queue.shift();
+            itemIds.push(...take);
+        }
+        return itemIds;
+    }
+
     function buildV2ItemsUrl(itemIds, apiKey) {
         return `https://api.torn.com/v2/torn/${itemIds.join(',')}/items?key=${apiKey}`;
     }
@@ -1195,6 +1201,7 @@
     const pendingRequests = new Map();  // itemId -> callback[] (queued or in flight)
     let isProcessingQueue = false;
     let queueHalted = false;            // set when a fatal API error stops the run
+    let runGeneration = 0;              // bumped when a route change discards in-flight work
     let requestQueueTimer = null;
     let nextRequestAt = 0;
 
@@ -1242,6 +1249,16 @@
         queueHalted = false;
     }
 
+    /**
+     * Discard queued and pending work after the user leaves the page (or moves
+     * to another bazaar route). Callers that captured an older generation see
+     * the mismatch and stop before writing a price or opening a dialog.
+     */
+    function cancelPendingWork() {
+        runGeneration++;
+        failAllPending();
+    }
+
     function processRequestQueue() {
         if (isProcessingQueue || requestQueue.length === 0) return;
         if (queueHalted) { failAllPending(); return; }
@@ -1269,10 +1286,7 @@
 
         const entry = requestQueue.shift();
         if (entry.type === 'v2-batch') {
-            const itemIds = [...entry.itemIds];
-            while (itemIds.length < V2_BATCH_SIZE && requestQueue[0]?.type === 'v2-batch') {
-                itemIds.push(...requestQueue.shift().itemIds.slice(0, V2_BATCH_SIZE - itemIds.length));
-            }
+            const itemIds = mergeQueuedV2Items([...entry.itemIds], requestQueue);
             let fallbackQueued = false;
             const fallbackOnce = () => {
                 if (fallbackQueued) return;
@@ -1592,6 +1606,7 @@
      * @returns {Promise<boolean>} true if the price was actually filled
      */
     function fillItemPrice(itemElement) {
+        const generation = runGeneration;
         const image = itemElement.querySelector('img');
         if (!image) return Promise.resolve(false);
         const itemId = getItemIdFromImage(image);
@@ -1604,6 +1619,7 @@
 
         return new Promise((resolve) => {
             fetchItemData(itemId, ({ marketValue, sellPrice }) => {
+                if (generation !== runGeneration) { resolve(false); return; }
                 if (marketValue > 0) {
                     const finalPrice = calculateFinalPrice(marketValue, sellPrice, CONFIG.defaultDiscount);
                     priceInputs.forEach(input => {
@@ -1683,12 +1699,14 @@
      */
     function updateManageItemPrice(priceDiv, itemId, itemName) {
         return new Promise((resolve) => {
+            const generation = runGeneration;
             const priceInput = priceDiv.querySelector(SELECTORS.managePriceInput);
             if (!priceInput) { warnSelectorMiss('managePriceInput'); resolve('failed'); return; }
             const currentPrice = parseInt(priceInput.value.replace(/,/g, ''), 10) || 0;
             priceInput.disabled = true;
             priceInput.style.opacity = '0.5';
             fetchItemData(itemId, async ({ marketValue, sellPrice }) => {
+                if (generation !== runGeneration) { resolve('cancelled'); return; }
                 priceInput.disabled = false;
                 priceInput.style.opacity = '1';
                 if (marketValue <= 0) {
@@ -1707,6 +1725,8 @@
                         { title: 'Big price change', confirmText: 'Update price' }
                     );
                     if (!confirmed) { resolve('declined'); return; }
+                    // The route may have changed while the confirm dialog was up.
+                    if (generation !== runGeneration) { resolve('cancelled'); return; }
                 }
                 priceInput.value = newPrice;
                 priceInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1840,6 +1860,7 @@
 
     async function updateAllManagePrices() {
         resetQueueHalt();
+        const generation = runGeneration;
         setBubbleBusy(true, '0%');
 
         // Only the rows Torn has already rendered are processed. If more may be
@@ -1869,7 +1890,7 @@
 
         let updated = 0, failed = 0, done = 0;
         for (const { priceDiv, itemId, itemName } of work) {
-            if (queueHalted) break; // fatal API error: stop the run, not just this row
+            if (queueHalted || generation !== runGeneration) break; // fatal error or route change
             done++;
             updateBubbleProgress(`${done}/${work.length}`);
             const result = await updateManageItemPrice(priceDiv, itemId, itemName);
@@ -1880,7 +1901,7 @@
         setBubbleBusy(false);
         // handleFatal already showed the single error toast and failed the queue;
         // a batch summary here would stack a second message on top of it.
-        if (queueHalted) return;
+        if (queueHalted || generation !== runGeneration) return;
         let msg = `Updated ${updated} of ${work.length} item price${work.length === 1 ? '' : 's'}`;
         if (skippedRw > 0) msg += ` — ${skippedRw} RW weapon${skippedRw > 1 ? 's' : ''} skipped`;
         if (skippedDollar > 0) msg += ` — ${skippedDollar} $1 item${skippedDollar > 1 ? 's' : ''} skipped`;
@@ -2206,7 +2227,13 @@
         // A route change ends the previous session's post-fill state: coming back
         // to Add must offer Quick Fill, not a Clear action for fields the user
         // may already have cleared.
+        let lastRoute = getBubbleTab();
         window.addEventListener('hashchange', () => {
+            const route = getBubbleTab();
+            // Only a real route change discards work. jsdom/browsers also fire
+            // hashchange for same-route hash edits, which must not abort a batch.
+            if (route !== lastRoute) cancelPendingWork();
+            lastRoute = route;
             setBubbleMode('fill');
             updateBubbleState();
         });
@@ -2279,6 +2306,7 @@
 
     async function fillAllItems() {
         resetQueueHalt();
+        const generation = runGeneration;
         setBubbleBusy(true, '0%');
         // Same as Update All: only the rows Torn has already rendered are
         // processed; rows below the fold aren't in the DOM until scrolled to.
@@ -2304,7 +2332,7 @@
         setBubbleBusy(false);
         // A fatal error fails every pending fill; the single error toast is
         // already up, so leave the bubble in its normal state and say no more.
-        if (queueHalted) return;
+        if (queueHalted || generation !== runGeneration) return;
         // The batch settled: the Add bubble now offers to clear the prices and
         // quantities it just wrote, whatever the individual fill results were.
         setBubbleMode('clear');
@@ -2468,6 +2496,7 @@
             getQuantity,
             getItemName,
             V2_BATCH_SIZE,
+            mergeQueuedV2Items,
             buildV2ItemsUrl,
             parseV2ItemsResponse,
             fetchItemData,

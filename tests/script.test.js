@@ -1368,9 +1368,10 @@ describe('route-aware circular bubble', () => {
             ] }) });
             await run;
 
-            // Settling the batch must not un-hide it either.
+            // Settling the batch must not un-hide it either, and cancelled work
+            // must not offer to clear fields it never filled.
             expect(bubble.classList.contains('qp-bubble-hidden')).toBe(true);
-            expect(QP.getBubbleMode()).toBe('clear');
+            expect(QP.getBubbleMode()).toBe('fill');
 
             // Coming back to a supported route re-renders the post-fill state.
             window.location.hash = '#/add';
@@ -3148,5 +3149,155 @@ describe('userscript metadata', () => {
     it('grants GM_info so VERSION can track @version', () => {
         const script = readFileSync(resolve(testDir, '../torn-bazaar-quick-pricer.user.js'), 'utf8');
         expect(script).toMatch(/^\/\/ @grant\s+GM_info$/m);
+    });
+
+    it('no longer toggles the unused .qp-on class', () => {
+        const script = readFileSync(resolve(testDir, '../torn-bazaar-quick-pricer.user.js'), 'utf8');
+        expect(script).not.toContain('qp-on');
+    });
+});
+
+describe('batch merge leaves no item behind', () => {
+    it('keeps the unconsumed tail queued for the next request', () => {
+        const { QP } = loadScript();
+        const queue = [
+            { type: 'v2-batch', itemIds: [11, 12], retries: 0 },
+            { type: 'v1', itemIds: [13], retries: 0 }
+        ];
+
+        const merged = QP.mergeQueuedV2Items([1, 2, 3, 4, 5, 6, 7, 8, 9], queue);
+
+        expect(merged).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 11]);
+        expect(queue.map(entry => entry.type)).toEqual(['v2-batch', 'v1']);
+        expect(queue[0].itemIds).toEqual([12]);
+        expect(queue[1].itemIds).toEqual([13]);
+    });
+
+    it('re-queues a multi-item entry after filling a batch', () => {
+        const { QP } = loadScript();
+        const queue = [{ type: 'v2-batch', itemIds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], retries: 0 }];
+
+        const merged = QP.mergeQueuedV2Items([], queue);
+
+        expect(merged).toHaveLength(QP.V2_BATCH_SIZE);
+        expect(queue).toHaveLength(1);
+        expect(queue[0].itemIds).toEqual([11, 12]);
+    });
+});
+
+describe('route changes cancel in-flight work', () => {
+    const apiKey = 'abcDEF1234567890';
+
+    beforeEach(() => {
+        document.body.innerHTML = '';
+        window.location.hash = '#/manage';
+        vi.restoreAllMocks();
+    });
+
+    function showManageRows(ids) {
+        const panel = document.createElement('div');
+        const heading = document.createElement('div');
+        heading.setAttribute('role', 'heading');
+        heading.textContent = 'Manage your Bazaar';
+        panel.appendChild(heading);
+        ids.forEach(id => {
+            const item = document.createElement('div');
+            item.className = 'item___abc';
+            const title = document.createElement('div');
+            title.className = 'title-wrap';
+            title.textContent = `Item ${id}`;
+            const imageWrap = document.createElement('div');
+            imageWrap.className = 'image-wrap';
+            const image = document.createElement('img');
+            image.src = `https://www.torn.com/images/items/${id}/large.png`;
+            imageWrap.appendChild(image);
+            title.prepend(imageWrap);
+            const priceDiv = document.createElement('div');
+            priceDiv.className = 'price';
+            const input = document.createElement('input');
+            input.className = 'input-money';
+            input.value = '100';
+            priceDiv.appendChild(input);
+            item.append(title, priceDiv);
+            panel.appendChild(item);
+        });
+        document.body.appendChild(panel);
+    }
+
+    function leavePage() {
+        window.location.hash = '#/add';
+        window.dispatchEvent(new window.Event('hashchange'));
+    }
+
+    it('settles the batch, writes no prices, sends no more requests, and can run again', async () => {
+        vi.useFakeTimers();
+        try {
+            const requests = [];
+            const { QP } = loadScript({ tornApiKey: apiKey }, options => requests.push(options));
+            const bubble = QP.createFloatingBubble();
+            showManageRows([206, 207, 208]);
+
+            const run = QP.updateAllManagePrices();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(requests).toHaveLength(1);
+
+            leavePage();
+            requests[0].onload({ responseText: JSON.stringify({ items: [
+                { id: 206, value: { market_price: 1000, sell_price: 900 } }
+            ] }) });
+            await vi.advanceTimersByTimeAsync(1000);
+            await run;
+
+            expect(requests).toHaveLength(1);
+            expect(document.querySelector('input.input-money').value).toBe('100');
+            expect(document.querySelectorAll('.qp-toast-error')).toHaveLength(0);
+            expect(bubble.classList.contains('qp-bubble-busy')).toBe(false);
+
+            // Back on the page, a new run is a fresh, working batch. The cancelled
+            // response was still cached, so clear it to force a real request.
+            QP.clearPriceCache();
+            window.location.hash = '#/manage';
+            window.dispatchEvent(new window.Event('hashchange'));
+            const second = QP.updateAllManagePrices();
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(requests).toHaveLength(2);
+
+            // Settle it too, so no timers or promises leak into the next test.
+            leavePage();
+            await vi.advanceTimersByTimeAsync(1000);
+            await second;
+            expect(bubble.classList.contains('qp-bubble-busy')).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('does not apply a price confirmed after the user left the page', async () => {
+        vi.useFakeTimers();
+        try {
+            const requests = [];
+            const { QP } = loadScript({ tornApiKey: apiKey }, options => requests.push(options));
+            QP.createFloatingBubble();
+            showManageRows([206]);
+
+            const run = QP.updateAllManagePrices();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(requests).toHaveLength(1);
+
+            requests[0].onload({ responseText: JSON.stringify({ items: [
+                { id: 206, value: { market_price: 1000, sell_price: 900 } }
+            ] }) });
+            const overlay = document.querySelector('.qp-overlay');
+            expect(overlay).toBeTruthy();
+
+            leavePage();
+            overlay.querySelector('[data-qp="ok"]').click();
+            await vi.advanceTimersByTimeAsync(1000);
+            await run;
+
+            expect(document.querySelector('input.input-money').value).toBe('100');
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
