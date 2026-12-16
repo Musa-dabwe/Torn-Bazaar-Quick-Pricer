@@ -3072,3 +3072,81 @@ describe('dialog focus', () => {
         expect(overlay.contains(document.activeElement)).toBe(true);
     });
 });
+
+describe('stored settings are clamped on read', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '';
+        vi.restoreAllMocks();
+    });
+
+    it('falls back to safe values for malformed stored settings', () => {
+        const { QP } = loadScript({
+            discountPercent: '0"><img src=x>',
+            cacheTimeoutMin: 'abc'
+        });
+        expect(QP.CONFIG.defaultDiscount).toBe(0);
+        expect(QP.CONFIG.cacheTimeoutMin).toBe(5);
+        expect(QP.CONFIG.cacheTimeout).toBe(5 * 60 * 1000);
+    });
+
+    it('bounds the cache lifetime to 1-120 minutes', () => {
+        expect(loadScript({ cacheTimeoutMin: 0 }).QP.CONFIG.cacheTimeoutMin).toBe(1);
+        expect(loadScript({ cacheTimeoutMin: 999 }).QP.CONFIG.cacheTimeoutMin).toBe(120);
+    });
+
+    it('renders the clamped values without interpreting stored strings as HTML', () => {
+        const { QP } = loadScript({
+            discountPercent: '0"><img src=x>',
+            cacheTimeoutMin: 'abc'
+        });
+        QP.showSettingsPanel();
+        expect(document.querySelector('#qpDiscount').value).toBe('0');
+        expect(document.querySelector('#qpCacheMin').value).toBe('5');
+        expect(document.querySelector('.qp-overlay img')).toBe(null);
+    });
+});
+
+describe('settings toggles have accessible names', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '';
+        vi.restoreAllMocks();
+    });
+
+    it.each(['qpNpcCheck', 'qpRwCheck', 'qpDollarCheck', 'qpBelowMarket'])(
+        'gives #%s a non-empty aria-label',
+        id => {
+            const { QP } = loadScript();
+            QP.showSettingsPanel();
+            const input = document.getElementById(id);
+            expect(input).toBeTruthy();
+            expect(input.getAttribute('aria-label')?.trim()).toBeTruthy();
+        }
+    );
+});
+
+describe('confirm dialog text is not markup', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '';
+        vi.restoreAllMocks();
+    });
+
+    it('renders title and confirm text literally', () => {
+        const { QP } = loadScript();
+        QP.qpConfirm('message', {
+            title: '<img src=x id="qpInjected">',
+            confirmText: '<b id="qpInjectedText">Yes</b>'
+        });
+        const overlay = document.querySelector('.qp-overlay');
+        expect(overlay.querySelector('#qpInjected')).toBe(null);
+        expect(overlay.querySelector('#qpInjectedText')).toBe(null);
+        expect(overlay.querySelector('.qp-head__title').textContent).toBe('<img src=x id="qpInjected">');
+        expect(overlay.querySelector('[data-qp="ok"]').textContent).toBe('<b id="qpInjectedText">Yes</b>');
+    });
+});
+
+describe('userscript metadata', () => {
+    it('grants GM_info so VERSION can track @version', () => {
+        const script = readFileSync(resolve(testDir, '../torn-bazaar-quick-pricer.user.js'), 'utf8');
+        expect(script).toMatch(/^\/\/ @grant\s+GM_info$/m);
+    });
+});

@@ -9,6 +9,7 @@
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        GM_xmlhttpRequest
+// @grant        GM_info
 // @connect      api.torn.com
 // @run-at       document-end
 // @noframes
@@ -93,6 +94,13 @@
         return Math.min(Math.max(n, 0), 1000);
     }
 
+    /** Cache lifetime: whole minutes, 1–120, defaulting to 5 when unparseable. */
+    function clampCacheTimeout(val) {
+        const n = parseInt(val, 10);
+        if (!Number.isFinite(n)) return 5;
+        return Math.min(Math.max(n, 1), 120);
+    }
+
     // In-memory settings cache: storage is hit once per key, then reads stay in
     // memory (hot paths read settings once per item) and writes go through to
     // GM_setValue immediately.
@@ -121,8 +129,8 @@
     })();
 
     const CONFIG = {
-        get defaultDiscount() { return getSetting('discountPercent', 0); },
-        set defaultDiscount(val) { setSetting('discountPercent', val); },
+        get defaultDiscount() { return clampDiscount(getSetting('discountPercent', 0)); },
+        set defaultDiscount(val) { setSetting('discountPercent', clampDiscount(val)); },
         get apiKey() {
             const k = getSetting('tornApiKey', '');
             return isValidApiKey(k) ? k : '';
@@ -144,9 +152,9 @@
         set priceBelowMarket(val) { setSetting('priceBelowMarket', val); },
         get priceDiffThreshold() { return clampThreshold(getSetting('priceDiffThreshold', 20)); },
         set priceDiffThreshold(val) { setSetting('priceDiffThreshold', clampThreshold(val)); },
-        get cacheTimeoutMin() { return getSetting('cacheTimeoutMin', 5); },
-        set cacheTimeoutMin(val) { setSetting('cacheTimeoutMin', val); },
-        get cacheTimeout() { return Math.max(1, this.cacheTimeoutMin) * 60 * 1000; }
+        get cacheTimeoutMin() { return clampCacheTimeout(getSetting('cacheTimeoutMin', 5)); },
+        set cacheTimeoutMin(val) { setSetting('cacheTimeoutMin', clampCacheTimeout(val)); },
+        get cacheTimeout() { return this.cacheTimeoutMin * 60 * 1000; }
     };
 
     // =====================================================================
@@ -765,17 +773,21 @@
                 <div class="qp-modal">
                     <div class="qp-head">
                         <div class="qp-head__badge ${rw ? 'qp-head__badge--rw' : 'qp-head__badge--warn'}">${rw ? getMaterialIcon('sports_martial_arts') : getMaterialIcon('warning')}${rw ? '<span class="qp-rw-dot"></span>' : ''}</div>
-                        <div class="qp-head__title">${opts.title || 'Confirm'}</div>
+                        <div class="qp-head__title"></div>
                     </div>
                     <div class="qp-body">
                         <p class="qp-confirm-text"></p>
                         <div class="qp-btn-row">
                             <button class="qp-btn qp-btn--ghost" data-qp="cancel">Cancel</button>
-                            <button class="qp-btn ${rw ? 'qp-btn--rw' : 'qp-btn--primary'}" data-qp="ok">${opts.confirmText || 'Confirm'}</button>
+                            <button class="qp-btn ${rw ? 'qp-btn--rw' : 'qp-btn--primary'}" data-qp="ok"></button>
                         </div>
                     </div>
                 </div>
             `;
+            // Literal text, never markup: callers pass only plain strings today,
+            // but these options are the next thing to become dynamic.
+            overlay.querySelector('.qp-head__title').textContent = opts.title || 'Confirm';
+            overlay.querySelector('[data-qp="ok"]').textContent = opts.confirmText || 'Confirm';
             overlay.querySelector('.qp-confirm-text').textContent = message;
             document.body.appendChild(overlay);
             const done = (val) => { overlay.remove(); resolve(val); };
@@ -998,7 +1010,7 @@
                                 <div class="qp-toggle-row__desc">Never price below the NPC sell price</div>
                             </div>
                             <label class="qp-toggle">
-                                <input type="checkbox" id="qpNpcCheck" ${!CONFIG.disableNpcCheck ? 'checked' : ''} />
+                                <input type="checkbox" id="qpNpcCheck" aria-label="NPC floor enforcement" ${!CONFIG.disableNpcCheck ? 'checked' : ''} />
                                 <span class="qp-toggle-track"></span>
                             </label>
                         </div>
@@ -1008,7 +1020,7 @@
                                 <div class="qp-toggle-row__desc">Ranked-war weapons have unique pricing</div>
                             </div>
                             <label class="qp-toggle">
-                                <input type="checkbox" id="qpRwCheck" ${CONFIG.skipRwWeapons ? 'checked' : ''} />
+                                <input type="checkbox" id="qpRwCheck" aria-label="Skip RW weapons" ${CONFIG.skipRwWeapons ? 'checked' : ''} />
                                 <span class="qp-toggle-track"></span>
                             </label>
                         </div>
@@ -1018,7 +1030,7 @@
                                 <div class="qp-toggle-row__desc">Update All leaves $1 giveaway listings alone</div>
                             </div>
                             <label class="qp-toggle">
-                                <input type="checkbox" id="qpDollarCheck" ${CONFIG.skipDollarItems ? 'checked' : ''} />
+                                <input type="checkbox" id="qpDollarCheck" aria-label="Skip $1 items" ${CONFIG.skipDollarItems ? 'checked' : ''} />
                                 <span class="qp-toggle-track"></span>
                             </label>
                         </div>
@@ -1028,7 +1040,7 @@
                                 <div class="qp-toggle-row__desc">On: price below market · Off: above market</div>
                             </div>
                             <label class="qp-toggle">
-                                <input type="checkbox" id="qpBelowMarket" ${CONFIG.priceBelowMarket ? 'checked' : ''} />
+                                <input type="checkbox" id="qpBelowMarket" aria-label="Undercut market" ${CONFIG.priceBelowMarket ? 'checked' : ''} />
                                 <span class="qp-toggle-track"></span>
                             </label>
                         </div>
@@ -2485,6 +2497,7 @@
             showSettingsPanel,
             fillAllItems,
             updateAllManagePrices,
+            qpConfirm,
             clearAllQuantities,
             clearItemInputs,
             buildItemButton,
