@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Bazaar Quick Pricer
 // @namespace    http://tampermonkey.net/
-// @version      2.9.6
+// @version      2.9.7
 // @description  Auto-fill bazaar items with market-based pricing (PDA optimized)
 // @author       Zedtrooper [3028329]
 // @license      MIT
@@ -9,6 +9,7 @@
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        GM_xmlhttpRequest
+// @grant        GM_info
 // @connect      api.torn.com
 // @run-at       document-end
 // @noframes
@@ -26,9 +27,21 @@
         return;
     }
 
-    const VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '2.9.6';
+    const VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '2.9.7';
 
     const CHANGELOG = Object.freeze([{
+        version: '2.9.7',
+        date: '2026-12-16',
+        // Ordered user-visible-first: stopping wasted requests after a fatal
+        // error leads, then cancellation, pacing, button coverage, and settings.
+        notes: Object.freeze([
+            'A fatal Torn API error — bad key, IP block, or disabled API — now stops a batch after a single message instead of retrying every remaining item.',
+            'Leaving the bazaar page cancels queued price requests, so abandoned work no longer spends your API limit.',
+            'Prices are requested 700 ms apart for headroom under Torn\'s shared 100/minute limit, and a rate-limited batch is no longer retried as one request per item.',
+            'Add-page rows using Torn\'s newer classnames now get a Quick Add button, and rows that finish rendering late are retried.',
+            'Settings toggles have accessible names, dialogs take focus when they open, and a corrupt cache setting can no longer disable caching.'
+        ])
+    }, {
         version: '2.9.6',
         date: '2026-12-15',
         // Ordered user-visible-first: the reported stuck-tooltip bug leads, then
@@ -93,6 +106,13 @@
         return Math.min(Math.max(n, 0), 1000);
     }
 
+    /** Cache lifetime: whole minutes, 1–120, defaulting to 5 when unparseable. */
+    function clampCacheTimeout(val) {
+        const n = parseInt(val, 10);
+        if (!Number.isFinite(n)) return 5;
+        return Math.min(Math.max(n, 1), 120);
+    }
+
     // In-memory settings cache: storage is hit once per key, then reads stay in
     // memory (hot paths read settings once per item) and writes go through to
     // GM_setValue immediately.
@@ -121,8 +141,8 @@
     })();
 
     const CONFIG = {
-        get defaultDiscount() { return getSetting('discountPercent', 0); },
-        set defaultDiscount(val) { setSetting('discountPercent', val); },
+        get defaultDiscount() { return clampDiscount(getSetting('discountPercent', 0)); },
+        set defaultDiscount(val) { setSetting('discountPercent', clampDiscount(val)); },
         get apiKey() {
             const k = getSetting('tornApiKey', '');
             return isValidApiKey(k) ? k : '';
@@ -144,9 +164,9 @@
         set priceBelowMarket(val) { setSetting('priceBelowMarket', val); },
         get priceDiffThreshold() { return clampThreshold(getSetting('priceDiffThreshold', 20)); },
         set priceDiffThreshold(val) { setSetting('priceDiffThreshold', clampThreshold(val)); },
-        get cacheTimeoutMin() { return getSetting('cacheTimeoutMin', 5); },
-        set cacheTimeoutMin(val) { setSetting('cacheTimeoutMin', val); },
-        get cacheTimeout() { return Math.max(1, this.cacheTimeoutMin) * 60 * 1000; }
+        get cacheTimeoutMin() { return clampCacheTimeout(getSetting('cacheTimeoutMin', 5)); },
+        set cacheTimeoutMin(val) { setSetting('cacheTimeoutMin', clampCacheTimeout(val)); },
+        get cacheTimeout() { return this.cacheTimeoutMin * 60 * 1000; }
     };
 
     // =====================================================================
@@ -217,7 +237,6 @@
         itemImage: 'div.image-wrap img',
         amountWrap: 'div[class*="amount___"], div.amount-main-wrap',
         priceWrap: 'div[class*="price___"], div.price',
-        priceInputs: 'div.price div input',
         quantityCheckbox: 'div.choice-container, [class*="choiceContainer___"]',
         // Manage page
         manageItems: 'div[class*="item___"]',
@@ -385,6 +404,10 @@
         }
         .qp-item-btn.qp-btn-red:hover { background: var(--qp-danger-hover) !important; }
         .qp-item-btn svg { width: 18px; height: 18px; display: block; }
+        /* Icons are decorative: Torn PDA's container click listener expects an
+           HTML target and throws on SVG className (an SVGAnimatedString). */
+        .qp-overlay svg,
+        .qp-item-btn svg { pointer-events: none; }
 
         .quick-price-btn, .quick-update-price-btn {
             display: flex; align-items: center; flex-shrink: 0;
@@ -671,14 +694,6 @@
     // UI HELPERS
     // =====================================================================
 
-    function wireToggleRowLabel(overlay, checkboxId) {
-        const checkbox = overlay.querySelector('#' + checkboxId);
-        const label = checkbox.closest('.qp-toggle-row').querySelector('span');
-        const sync = () => label.classList.toggle('qp-on', checkbox.checked);
-        sync();
-        checkbox.addEventListener('change', sync);
-    }
-
     /** Show/hide toggle for the API key input (click or Enter/Space). */
     function wireEyeToggle(overlay, apiInput) {
         const eyeToggle = overlay.querySelector('#qpEyeToggle');
@@ -752,6 +767,9 @@
         setTimeout(() => toast.remove(), duration);
     }
 
+    /** Dismiss handlers for dialogs whose awaiting batch must settle on cancel. */
+    const cancellableDialogs = new Set();
+
     /**
      * Non-blocking replacement for window.confirm, styled like the settings modal.
      * @returns {Promise<boolean>} true if the user confirmed
@@ -765,20 +783,30 @@
                 <div class="qp-modal">
                     <div class="qp-head">
                         <div class="qp-head__badge ${rw ? 'qp-head__badge--rw' : 'qp-head__badge--warn'}">${rw ? getMaterialIcon('sports_martial_arts') : getMaterialIcon('warning')}${rw ? '<span class="qp-rw-dot"></span>' : ''}</div>
-                        <div class="qp-head__title">${opts.title || 'Confirm'}</div>
+                        <div class="qp-head__title"></div>
                     </div>
                     <div class="qp-body">
                         <p class="qp-confirm-text"></p>
                         <div class="qp-btn-row">
                             <button class="qp-btn qp-btn--ghost" data-qp="cancel">Cancel</button>
-                            <button class="qp-btn ${rw ? 'qp-btn--rw' : 'qp-btn--primary'}" data-qp="ok">${opts.confirmText || 'Confirm'}</button>
+                            <button class="qp-btn ${rw ? 'qp-btn--rw' : 'qp-btn--primary'}" data-qp="ok"></button>
                         </div>
                     </div>
                 </div>
             `;
+            // Literal text, never markup: callers pass only plain strings today,
+            // but these options are the next thing to become dynamic.
+            overlay.querySelector('.qp-head__title').textContent = opts.title || 'Confirm';
+            overlay.querySelector('[data-qp="ok"]').textContent = opts.confirmText || 'Confirm';
             overlay.querySelector('.qp-confirm-text').textContent = message;
             document.body.appendChild(overlay);
-            const done = (val) => { overlay.remove(); resolve(val); };
+            const done = (val) => {
+                cancellableDialogs.delete(dismiss);
+                overlay.remove();
+                resolve(val);
+            };
+            const dismiss = () => done(false);
+            cancellableDialogs.add(dismiss);
             overlay.querySelector('[data-qp="ok"]').onclick = () => done(true);
             overlay.querySelector('[data-qp="cancel"]').onclick = () => done(false);
             overlay.onclick = (e) => { if (e.target === overlay) done(false); };
@@ -844,6 +872,9 @@
         overlay.querySelector('#qpCancel').onclick = closePrompt;
         overlay.onclick = (e) => { if (e.target === overlay) closePrompt(); };
         wireOverlayA11y(overlay, closePrompt);
+        // Without focus inside the dialog, Escape and the Tab trap never see a
+        // keydown and the user tabs through the page behind the scrim instead.
+        apiInput.focus();
     }
 
     /** The version the user has already been shown the changelog for. */
@@ -995,7 +1026,7 @@
                                 <div class="qp-toggle-row__desc">Never price below the NPC sell price</div>
                             </div>
                             <label class="qp-toggle">
-                                <input type="checkbox" id="qpNpcCheck" ${!CONFIG.disableNpcCheck ? 'checked' : ''} />
+                                <input type="checkbox" id="qpNpcCheck" aria-label="NPC floor enforcement" ${!CONFIG.disableNpcCheck ? 'checked' : ''} />
                                 <span class="qp-toggle-track"></span>
                             </label>
                         </div>
@@ -1005,7 +1036,7 @@
                                 <div class="qp-toggle-row__desc">Ranked-war weapons have unique pricing</div>
                             </div>
                             <label class="qp-toggle">
-                                <input type="checkbox" id="qpRwCheck" ${CONFIG.skipRwWeapons ? 'checked' : ''} />
+                                <input type="checkbox" id="qpRwCheck" aria-label="Skip RW weapons" ${CONFIG.skipRwWeapons ? 'checked' : ''} />
                                 <span class="qp-toggle-track"></span>
                             </label>
                         </div>
@@ -1015,7 +1046,7 @@
                                 <div class="qp-toggle-row__desc">Update All leaves $1 giveaway listings alone</div>
                             </div>
                             <label class="qp-toggle">
-                                <input type="checkbox" id="qpDollarCheck" ${CONFIG.skipDollarItems ? 'checked' : ''} />
+                                <input type="checkbox" id="qpDollarCheck" aria-label="Skip $1 items" ${CONFIG.skipDollarItems ? 'checked' : ''} />
                                 <span class="qp-toggle-track"></span>
                             </label>
                         </div>
@@ -1025,7 +1056,7 @@
                                 <div class="qp-toggle-row__desc">On: price below market · Off: above market</div>
                             </div>
                             <label class="qp-toggle">
-                                <input type="checkbox" id="qpBelowMarket" ${CONFIG.priceBelowMarket ? 'checked' : ''} />
+                                <input type="checkbox" id="qpBelowMarket" aria-label="Undercut market" ${CONFIG.priceBelowMarket ? 'checked' : ''} />
                                 <span class="qp-toggle-track"></span>
                             </label>
                         </div>
@@ -1038,10 +1069,6 @@
             </div>
         `;
         document.body.appendChild(overlay);
-        wireToggleRowLabel(overlay, 'qpNpcCheck');
-        wireToggleRowLabel(overlay, 'qpRwCheck');
-        wireToggleRowLabel(overlay, 'qpDollarCheck');
-        wireToggleRowLabel(overlay, 'qpBelowMarket');
 
         // Keep the number-cell label honest about which direction the % applies.
         const belowMarketToggle = overlay.querySelector('#qpBelowMarket');
@@ -1076,7 +1103,7 @@
             CONFIG.skipRwWeapons = overlay.querySelector('#qpRwCheck').checked;
             CONFIG.skipDollarItems = overlay.querySelector('#qpDollarCheck').checked;
             CONFIG.priceBelowMarket = overlay.querySelector('#qpBelowMarket').checked;
-            CONFIG.cacheTimeoutMin = Math.min(Math.max(parseInt(overlay.querySelector('#qpCacheMin').value, 10) || 5, 1), 120);
+            CONFIG.cacheTimeoutMin = overlay.querySelector('#qpCacheMin').value;
             overlay.remove();
             qpToast('Settings saved', 'success');
         };
@@ -1103,6 +1130,7 @@
         });
         overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
         wireOverlayA11y(overlay, () => overlay.remove());
+        overlay.querySelector('#qpCancel').focus();
     }
 
     // =====================================================================
@@ -1145,6 +1173,25 @@
 
     const V2_BATCH_SIZE = 10;
 
+    /**
+     * Top up `itemIds` to V2_BATCH_SIZE from queued v2 batches. An entry is
+     * consumed in place and its unconsumed tail stays queued: dropping it would
+     * leave those items' callbacks in pendingRequests forever, so their batch
+     * promises would never settle. Stops at the first non-v2 entry to preserve
+     * queue order. A retried batch is always unshifted to the head, so the head
+     * entry's retry budget is the one that governs the merged request.
+     */
+    function mergeQueuedV2Items(itemIds, queue) {
+        while (itemIds.length < V2_BATCH_SIZE && queue[0]?.type === 'v2-batch') {
+            const next = queue[0];
+            const take = next.itemIds.slice(0, V2_BATCH_SIZE - itemIds.length);
+            next.itemIds = next.itemIds.slice(take.length);
+            if (next.itemIds.length === 0) queue.shift();
+            itemIds.push(...take);
+        }
+        return itemIds;
+    }
+
     function buildV2ItemsUrl(itemIds, apiKey) {
         return `https://api.torn.com/v2/torn/${itemIds.join(',')}/items?key=${apiKey}`;
     }
@@ -1179,10 +1226,12 @@
     const pendingRequests = new Map();  // itemId -> callback[] (queued or in flight)
     let isProcessingQueue = false;
     let queueHalted = false;            // set when a fatal API error stops the run
+    let runGeneration = 0;              // bumped when a route change discards in-flight work
+    let activeRequest = null;           // GM request handle, so a cancel can abort it
     let requestQueueTimer = null;
     let nextRequestAt = 0;
 
-    const REQUEST_SPACING_MS = 600;         // ≤100 req/min, Torn's documented limit
+    const REQUEST_SPACING_MS = 700;         // ≈86 req/min, headroom under Torn's shared 100/min
     const REQUEST_TIMEOUT_MS = 15000;
     const RATE_LIMIT_RETRY_DELAY_MS = 5000;
     const RATE_LIMIT_MAX_RETRIES = 2;
@@ -1215,6 +1264,33 @@
         const ids = Array.from(pendingRequests.keys());
         ids.forEach(id => finishRequest(id, { marketValue: 0, sellPrice: 0 }));
         isProcessingQueue = false;
+        activeRequest = null;
+    }
+
+    /**
+     * Clear a fatal-error halt. Called at the start of a user-initiated run so a
+     * retry is possible, but never automatically: a batch that is still sending
+     * requests must not un-halt itself between items and hammer the API.
+     */
+    function resetQueueHalt() {
+        queueHalted = false;
+    }
+
+    /**
+     * Discard queued and in-flight work after the user leaves the page (or moves
+     * to another bazaar route). The in-flight request is aborted where the
+     * manager supports it, open cancellable dialogs are dismissed so their
+     * awaiting batch can settle, and callers holding an older generation stop
+     * before touching the queue, the DOM, or the UI.
+     */
+    function cancelPendingWork() {
+        runGeneration++;
+        if (activeRequest && typeof activeRequest.abort === 'function') {
+            try { activeRequest.abort(); } catch { /* request already settled */ }
+        }
+        activeRequest = null;
+        Array.from(cancellableDialogs).forEach(cancel => cancel());
+        failAllPending();
     }
 
     function processRequestQueue() {
@@ -1225,8 +1301,13 @@
             return;
         }
         isProcessingQueue = true;
+        // Responses are only allowed to touch state while they belong to the
+        // current run. A request aborted after a route change may still fire its
+        // callback, and it must not queue fallbacks or resolve a newer run.
+        const requestGeneration = runGeneration;
 
         const releaseAndContinue = (delay) => {
+            activeRequest = null;
             isProcessingQueue = false;
             nextRequestAt = Date.now() + delay;
             scheduleRequestQueue(delay);
@@ -1244,21 +1325,19 @@
 
         const entry = requestQueue.shift();
         if (entry.type === 'v2-batch') {
-            const itemIds = [...entry.itemIds];
-            while (itemIds.length < V2_BATCH_SIZE && requestQueue[0]?.type === 'v2-batch') {
-                itemIds.push(...requestQueue.shift().itemIds.slice(0, V2_BATCH_SIZE - itemIds.length));
-            }
+            const itemIds = mergeQueuedV2Items([...entry.itemIds], requestQueue);
             let fallbackQueued = false;
             const fallbackOnce = () => {
                 if (fallbackQueued) return;
                 fallbackQueued = true;
                 fallbackToV1(itemIds);
             };
-            GM_xmlhttpRequest({
+            activeRequest = GM_xmlhttpRequest({
                 method: 'GET',
                 url: buildV2ItemsUrl(itemIds, CONFIG.apiKey),
                 timeout: REQUEST_TIMEOUT_MS,
                 onload: response => {
+                    if (requestGeneration !== runGeneration) return;
                     try {
                         const data = JSON.parse(response.responseText);
                         if (data.error) {
@@ -1273,6 +1352,14 @@
                                 return;
                             }
                             console.warn(`[BazaarQuickPricer] API error ${code}: ${data.error.error}`);
+                            // A rate-limited batch is not retried as one request
+                            // per item: that multiplies traffic against the very
+                            // limit that failed and makes recovery slower.
+                            if (code === 5) {
+                                itemIds.forEach(itemId => finishRequest(itemId, { marketValue: 0, sellPrice: 0 }));
+                                releaseAndContinue(REQUEST_SPACING_MS);
+                                return;
+                            }
                             fallbackOnce();
                             return;
                         }
@@ -1294,9 +1381,9 @@
                         fallbackOnce();
                     }
                 },
-                onerror: fallbackOnce,
-                ontimeout: fallbackOnce,
-                onabort: fallbackOnce
+                onerror: () => { if (requestGeneration === runGeneration) fallbackOnce(); },
+                ontimeout: () => { if (requestGeneration === runGeneration) fallbackOnce(); },
+                onabort: () => { if (requestGeneration === runGeneration) fallbackOnce(); }
             });
             return;
         }
@@ -1307,11 +1394,12 @@
             finishRequest(itemId, { marketValue: 0, sellPrice: 0 });
             releaseAndContinue(REQUEST_SPACING_MS);
         };
-        GM_xmlhttpRequest({
+        activeRequest = GM_xmlhttpRequest({
             method: 'GET',
             url: `https://api.torn.com/torn/${itemId}?selections=items&key=${CONFIG.apiKey}`,
             timeout: REQUEST_TIMEOUT_MS,
             onload: function(response) {
+                if (requestGeneration !== runGeneration) return;
                 try {
                     const data = JSON.parse(response.responseText);
                     if (data.error) {
@@ -1342,12 +1430,13 @@
                     failItem();
                 }
             },
-            onerror: failItem,
+            onerror: () => { if (requestGeneration === runGeneration) failItem(); },
             ontimeout: function() {
+                if (requestGeneration !== runGeneration) return;
                 console.warn(`[BazaarQuickPricer] Request for item ${itemId} timed out`);
                 failItem();
             },
-            onabort: failItem
+            onabort: () => { if (requestGeneration === runGeneration) failItem(); }
         });
     }
 
@@ -1376,11 +1465,9 @@
             pendingRequests.get(itemId).push(callback);
             return;
         }
-        // A halted queue gets a fresh chance once the previous run has fully drained
-        // (e.g. the user fixed their API key in Settings).
-        if (queueHalted && requestQueue.length === 0 && pendingRequests.size === 0) {
-            queueHalted = false;
-        }
+        // A halted queue stays halted until a user action calls resetQueueHalt().
+        // Re-clearing here let a batch loop slip one request through between
+        // items, producing a failed request and toast for every remaining row.
         pendingRequests.set(itemId, [callback]);
         requestQueue.push({ type: 'v2-batch', itemIds: [itemId], retries: 0 });
         scheduleRequestQueue();
@@ -1561,6 +1648,7 @@
      * @returns {Promise<boolean>} true if the price was actually filled
      */
     function fillItemPrice(itemElement) {
+        const generation = runGeneration;
         const image = itemElement.querySelector('img');
         if (!image) return Promise.resolve(false);
         const itemId = getItemIdFromImage(image);
@@ -1573,6 +1661,7 @@
 
         return new Promise((resolve) => {
             fetchItemData(itemId, ({ marketValue, sellPrice }) => {
+                if (generation !== runGeneration) { resolve(false); return; }
                 if (marketValue > 0) {
                     const finalPrice = calculateFinalPrice(marketValue, sellPrice, CONFIG.defaultDiscount);
                     priceInputs.forEach(input => {
@@ -1647,21 +1736,27 @@
 
     /**
      * Fetch the market price for one manage-page item and write it into the input.
-     * @returns {Promise<'updated'|'declined'|'failed'>} what actually happened, so
-     *          batch runs can report real counts instead of attempts.
+     * @returns {Promise<'updated'|'declined'|'failed'|'cancelled'>} what actually
+     *          happened, so batch runs can report real counts instead of attempts.
      */
     function updateManageItemPrice(priceDiv, itemId, itemName) {
         return new Promise((resolve) => {
+            const generation = runGeneration;
             const priceInput = priceDiv.querySelector(SELECTORS.managePriceInput);
             if (!priceInput) { warnSelectorMiss('managePriceInput'); resolve('failed'); return; }
             const currentPrice = parseInt(priceInput.value.replace(/,/g, ''), 10) || 0;
             priceInput.disabled = true;
             priceInput.style.opacity = '0.5';
             fetchItemData(itemId, async ({ marketValue, sellPrice }) => {
+                // Restore the control even when the run was cancelled: the row can
+                // still be on the page (Add and Manage share one bazaar page), and
+                // a disabled input is not submitted.
                 priceInput.disabled = false;
                 priceInput.style.opacity = '1';
+                if (generation !== runGeneration) { resolve('cancelled'); return; }
                 if (marketValue <= 0) {
-                    qpToast(`Could not fetch price for ${itemName || 'this item'}`, 'error');
+                    // The fatal-error toast covers every row of that run.
+                    if (!queueHalted) qpToast(`Could not fetch price for ${itemName || 'this item'}`, 'error');
                     resolve('failed');
                     return;
                 }
@@ -1675,6 +1770,8 @@
                         { title: 'Big price change', confirmText: 'Update price' }
                     );
                     if (!confirmed) { resolve('declined'); return; }
+                    // The route may have changed while the confirm dialog was up.
+                    if (generation !== runGeneration) { resolve('cancelled'); return; }
                 }
                 priceInput.value = newPrice;
                 priceInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1696,6 +1793,7 @@
         const btnContainer = document.createElement('div');
         btnContainer.className = containerClass;
         const btnInput = document.createElement('button');
+        btnInput.type = 'button';
         btnInput.innerHTML = svg;
         btnInput.className = buttonClass;
         let label;
@@ -1724,7 +1822,6 @@
             processedManageItems.add(manageItem);
             return;
         }
-        processedManageItems.add(manageItem);
         const image = manageItem.querySelector('img');
         if (!image) return;
         const itemId = getItemIdFromImage(image);
@@ -1741,12 +1838,16 @@
         priceDiv.style.display = 'flex';
         priceDiv.style.alignItems = 'center';
         priceDiv.appendChild(btnContainer);
+        // Only now is the row usable. Marking it before the image/id checks meant
+        // a lazily rendered row was skipped forever with no button.
+        processedManageItems.add(manageItem);
 
         btnInput.addEventListener('click', async function(event) {
             event.stopPropagation();
             event.preventDefault();
             if (!CONFIG.apiKey) { showApiKeyPrompt(); return; }
             if (rwInfo.isRanked && !(await confirmRwPricing(rwInfo))) return;
+            resetQueueHalt(); // an explicit row click is a fresh attempt
             updateManageItemPrice(priceDiv, itemId, getItemName(manageItem));
         });
     }
@@ -1803,6 +1904,8 @@
     }
 
     async function updateAllManagePrices() {
+        resetQueueHalt();
+        const generation = runGeneration;
         setBubbleBusy(true, '0%');
 
         // Only the rows Torn has already rendered are processed. If more may be
@@ -1832,6 +1935,7 @@
 
         let updated = 0, failed = 0, done = 0;
         for (const { priceDiv, itemId, itemName } of work) {
+            if (queueHalted || generation !== runGeneration) break; // fatal error or route change
             done++;
             updateBubbleProgress(`${done}/${work.length}`);
             const result = await updateManageItemPrice(priceDiv, itemId, itemName);
@@ -1840,6 +1944,9 @@
         }
 
         setBubbleBusy(false);
+        // handleFatal already showed the single error toast and failed the queue;
+        // a batch summary here would stack a second message on top of it.
+        if (queueHalted || generation !== runGeneration) return;
         let msg = `Updated ${updated} of ${work.length} item price${work.length === 1 ? '' : 's'}`;
         if (skippedRw > 0) msg += ` — ${skippedRw} RW weapon${skippedRw > 1 ? 's' : ''} skipped`;
         if (skippedDollar > 0) msg += ` — ${skippedDollar} $1 item${skippedDollar > 1 ? 's' : ''} skipped`;
@@ -2165,7 +2272,13 @@
         // A route change ends the previous session's post-fill state: coming back
         // to Add must offer Quick Fill, not a Clear action for fields the user
         // may already have cleared.
+        let lastRoute = getBubbleTab();
         window.addEventListener('hashchange', () => {
+            const route = getBubbleTab();
+            // Only a real route change discards work. jsdom/browsers also fire
+            // hashchange for same-route hash edits, which must not abort a batch.
+            if (route !== lastRoute) cancelPendingWork();
+            lastRoute = route;
             setBubbleMode('fill');
             updateBubbleState();
         });
@@ -2186,14 +2299,15 @@
         const descriptionCont = itemElement.querySelector(SELECTORS.itemDescription);
         if (!descriptionCont) return;
         if (descriptionCont.querySelector('.quick-price-btn')) { processedItems.add(itemElement); return; }
-        processedItems.add(itemElement);
         const image = itemElement.querySelector(SELECTORS.itemImage);
         if (!image) return;
         const itemId = getItemIdFromImage(image);
         if (!itemId) return;
-        const amountDiv = itemElement.querySelector('div.amount-main-wrap');
-        if (!amountDiv) return;
-        const priceInputs = amountDiv.querySelectorAll(SELECTORS.priceInputs);
+        // Find the price inputs the same way fillItemPrice does: the price wrapper
+        // can sit anywhere in the row, not necessarily inside the amount wrapper.
+        // Torn's hashed layout renders amount___ and price___ as siblings.
+        const priceDiv = itemElement.querySelector(SELECTORS.priceWrap);
+        const priceInputs = priceDiv ? priceDiv.querySelectorAll('input') : [];
         if (priceInputs.length === 0) return;
 
         const rwInfo = getRWBonusInfo(itemElement);
@@ -2208,6 +2322,9 @@
         descriptionCont.style.display = 'flex';
         descriptionCont.style.alignItems = 'center';
         descriptionCont.appendChild(btnContainer);
+        // Marked only after the button is actually in the DOM, so an incomplete
+        // row is retried on the next mutation instead of being skipped forever.
+        processedItems.add(itemElement);
 
         btnInput.addEventListener('click', async function(event) {
             event.stopPropagation();
@@ -2218,6 +2335,8 @@
             }
             if (!CONFIG.apiKey) { showApiKeyPrompt(); return; }
             if (rwInfo.isRanked && !(await confirmRwPricing(rwInfo))) return;
+            resetQueueHalt(); // an explicit row click is a fresh attempt
+            const generation = runGeneration;
             btnInput.disabled = true;
             btnInput.style.opacity = '0.5';
             fillItemPrice(itemElement).then((filled) => {
@@ -2226,12 +2345,16 @@
                 // A single row tap has no batch summary to report a failure, and
                 // the button's failure hint is a `title` that touch devices no
                 // longer get. Match the Manage page's per-item failure toast.
-                if (!filled) qpToast(`Could not fetch price for ${getItemName(itemElement) || 'this item'}`, 'error');
+                if (!filled && !queueHalted && generation === runGeneration) {
+                    qpToast(`Could not fetch price for ${getItemName(itemElement) || 'this item'}`, 'error');
+                }
             });
         });
     }
 
     async function fillAllItems() {
+        resetQueueHalt();
+        const generation = runGeneration;
         setBubbleBusy(true, '0%');
         // Same as Update All: only the rows Torn has already rendered are
         // processed; rows below the fold aren't in the DOM until scrolled to.
@@ -2255,6 +2378,9 @@
         }));
         await Promise.all(promises);
         setBubbleBusy(false);
+        // A fatal error fails every pending fill; the single error toast is
+        // already up, so leave the bubble in its normal state and say no more.
+        if (queueHalted || generation !== runGeneration) return;
         // The batch settled: the Add bubble now offers to clear the prices and
         // quantities it just wrote, whatever the individual fill results were.
         setBubbleMode('clear');
@@ -2418,9 +2544,11 @@
             getQuantity,
             getItemName,
             V2_BATCH_SIZE,
+            mergeQueuedV2Items,
             buildV2ItemsUrl,
             parseV2ItemsResponse,
             fetchItemData,
+            resetQueueHalt,
             getCachedPrice,
             cachePrice,
             clearPriceCache,
@@ -2445,6 +2573,8 @@
             markChangelogSeen,
             showSettingsPanel,
             fillAllItems,
+            updateAllManagePrices,
+            qpConfirm,
             clearAllQuantities,
             clearItemInputs,
             buildItemButton,

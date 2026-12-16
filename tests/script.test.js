@@ -248,16 +248,17 @@ describe('PDA initialization and dialog focus', () => {
         }
     });
 
-    it('does not focus the API input when the key prompt opens', () => {
-        const previous = document.activeElement;
+    // The key prompt is a modal dialog: without moving focus into it, its
+    // Escape handler and Tab trap never see a keydown and the user is left
+    // tabbing through the page behind the scrim.
+    it('focuses the API input when the key prompt opens', () => {
         const { QP } = loadScript();
 
         QP.showApiKeyPrompt();
 
         const input = document.querySelector('#qpApiKey');
         expect(input).toBeTruthy();
-        expect(document.activeElement).toBe(previous);
-        expect(document.activeElement).not.toBe(input);
+        expect(document.activeElement).toBe(input);
     });
 });
 
@@ -595,7 +596,7 @@ describe('API v2 request queue integration', () => {
             requests[0].onload({ responseText: JSON.stringify({ items: [
                 { id: 206, value: { market_price: 100, sell_price: 90 } }
             ] }) });
-            await vi.advanceTimersByTimeAsync(600);
+            await vi.advanceTimersByTimeAsync(700);
 
             expect(second).toHaveBeenCalledTimes(1);
             expect(second).toHaveBeenCalledWith({ marketValue: 100, sellPrice: 90 });
@@ -631,7 +632,7 @@ describe('API v2 request queue integration', () => {
                 id,
                 value: { market_price: id * 10, sell_price: id * 9 }
             })) }) });
-            await vi.advanceTimersByTimeAsync(600);
+            await vi.advanceTimersByTimeAsync(700);
 
             expect(requests).toHaveLength(2);
             expect(requests[1].url).toBe(
@@ -717,11 +718,11 @@ describe('API v2 request queue integration', () => {
             QP.fetchItemData(207, result => { second(result); results.push([207, result]); });
             await startQueue();
             requests[0].onload({ responseText: JSON.stringify({ items: [{ id: 206 }, { id: 207 }] }) });
-            await vi.advanceTimersByTimeAsync(600);
+            await vi.advanceTimersByTimeAsync(700);
             expect(requests).toHaveLength(2);
             expect(requests[1].url).toBe(`https://api.torn.com/torn/206?selections=items&key=${apiKey}`);
             requests[1].onload({ responseText: JSON.stringify({ items: { 206: { market_value: 11, sell_price: 10 } } }) });
-            await vi.advanceTimersByTimeAsync(600);
+            await vi.advanceTimersByTimeAsync(700);
             expect(requests).toHaveLength(3);
             expect(requests[2].url).toBe(`https://api.torn.com/torn/207?selections=items&key=${apiKey}`);
             requests[2].onload({ responseText: JSON.stringify({ items: { 207: { market_value: 22, sell_price: 20 } } }) });
@@ -739,7 +740,7 @@ describe('API v2 request queue integration', () => {
         }
     });
 
-    it('does not start a new request before the 600 ms spacing window ends', async () => {
+    it('does not start a new request before the 700 ms spacing window ends', async () => {
         vi.useFakeTimers();
         try {
             const { QP, requests } = setup();
@@ -751,7 +752,7 @@ describe('API v2 request queue integration', () => {
             QP.fetchItemData(207, vi.fn());
             await startQueue();
             expect(requests).toHaveLength(1);
-            await vi.advanceTimersByTimeAsync(599);
+            await vi.advanceTimersByTimeAsync(699);
             expect(requests).toHaveLength(1);
             await vi.advanceTimersByTimeAsync(1);
             expect(requests).toHaveLength(2);
@@ -760,13 +761,16 @@ describe('API v2 request queue integration', () => {
         }
     });
 
-    it('retries code 5 twice, then falls back to v1 once', async () => {
+    it('retries code 5 twice, then fails every item without a v1 request', async () => {
         vi.useFakeTimers();
         try {
             const { QP, requests } = setup();
-            const result = vi.fn();
-            QP.fetchItemData(206, result);
+            const first = vi.fn();
+            const second = vi.fn();
+            QP.fetchItemData(206, first);
+            QP.fetchItemData(207, second);
             await startQueue();
+            expect(requests).toHaveLength(1);
             for (let attempt = 0; attempt < 3; attempt++) {
                 requests[attempt].onload({ responseText: JSON.stringify({ error: { code: 5, error: 'rate limited' } }) });
                 if (attempt < 2) {
@@ -774,13 +778,13 @@ describe('API v2 request queue integration', () => {
                     expect(requests).toHaveLength(attempt + 2);
                 }
             }
-            await vi.advanceTimersByTimeAsync(600);
-            expect(requests).toHaveLength(4);
-            expect(requests[3].url).toBe(`https://api.torn.com/torn/206?selections=items&key=${apiKey}`);
-            requests[3].onload({ responseText: JSON.stringify({ items: { 206: { market_value: 42, sell_price: 40 } } }) });
-            await startQueue();
-            expect(result).toHaveBeenCalledTimes(1);
-            expect(result).toHaveBeenCalledWith({ marketValue: 42, sellPrice: 40 });
+            await vi.advanceTimersByTimeAsync(700);
+            // No fan-out to per-item v1 requests just because the batch was limited.
+            expect(requests).toHaveLength(3);
+            expect(first).toHaveBeenCalledTimes(1);
+            expect(first).toHaveBeenCalledWith({ marketValue: 0, sellPrice: 0 });
+            expect(second).toHaveBeenCalledTimes(1);
+            expect(second).toHaveBeenCalledWith({ marketValue: 0, sellPrice: 0 });
         } finally {
             vi.useRealTimers();
         }
@@ -795,7 +799,7 @@ describe('API v2 request queue integration', () => {
             await startQueue();
             requests[0][eventName]();
             requests[0][eventName]();
-            await vi.advanceTimersByTimeAsync(600);
+            await vi.advanceTimersByTimeAsync(700);
             expect(requests).toHaveLength(2);
             expect(requests[1].url).toBe(`https://api.torn.com/torn/206?selections=items&key=${apiKey}`);
             expect(result).not.toHaveBeenCalled();
@@ -892,7 +896,7 @@ function addQuantityRow({ price = '', quantity = '', checked = false, checkbox =
  */
 function mountBubble(storage = {}, requestHandler = () => {}) {
     const { QP, storage: loadedStorage } = loadScript(
-        { changelogSeenVersion: '2.9.6', ...storage },
+        { changelogSeenVersion: '2.9.7', ...storage },
         requestHandler
     );
     const bubble = QP.createFloatingBubble();
@@ -1245,11 +1249,11 @@ describe('route-aware circular bubble', () => {
         expect(document.querySelector('.qp-toast')?.textContent).toContain('No items found to fill!');
     });
 
-    it('opens and closes the local v2.9.6 changelog by button, scrim, and Escape', () => {
+    it('opens and closes the local v2.9.7 changelog by button, scrim, and Escape', () => {
         const { QP } = loadScript();
         const expectedNotes = [
-            /stuck "Quick Add \/ Undo" tooltip/i,
-            /fails to fetch a price now says so in a toast/i
+            /fatal Torn API error/i,
+            /Leaving the bazaar page cancels/i
         ];
 
         for (const close of [
@@ -1260,7 +1264,7 @@ describe('route-aware circular bubble', () => {
             QP.showChangelog();
             const overlay = document.querySelector('.qp-overlay');
             expect(overlay).toBeTruthy();
-            expect(overlay.textContent).toContain('2.9.6');
+            expect(overlay.textContent).toContain('2.9.7');
             expectedNotes.forEach(note => expect(overlay.textContent).toMatch(note));
             expect(overlay.querySelector('[role="dialog"]')).toBeTruthy();
             close(overlay);
@@ -1364,9 +1368,10 @@ describe('route-aware circular bubble', () => {
             ] }) });
             await run;
 
-            // Settling the batch must not un-hide it either.
+            // Settling the batch must not un-hide it either, and cancelled work
+            // must not offer to clear fields it never filled.
             expect(bubble.classList.contains('qp-bubble-hidden')).toBe(true);
-            expect(QP.getBubbleMode()).toBe('clear');
+            expect(QP.getBubbleMode()).toBe('fill');
 
             // Coming back to a supported route re-renders the post-fill state.
             window.location.hash = '#/add';
@@ -1390,7 +1395,7 @@ describe('first-Add changelog gate', () => {
         const fresh = loadScript();
         expect(fresh.QP.shouldShowChangelogForVersion()).toBe(true);
         fresh.QP.markChangelogSeen();
-        expect(fresh.storage.changelogSeenVersion).toBe('2.9.6');
+        expect(fresh.storage.changelogSeenVersion).toBe('2.9.7');
         expect(fresh.QP.shouldShowChangelogForVersion()).toBe(false);
 
         const upgraded = loadScript({ changelogSeenVersion: '2.9.3' });
@@ -1406,13 +1411,13 @@ describe('first-Add changelog gate', () => {
         expect(document.querySelector('.qp-head__title')?.textContent).toBe("What's new");
 
         document.querySelector('#qpChangelogClose').click();
-        expect(storage.changelogSeenVersion).toBe('2.9.6');
+        expect(storage.changelogSeenVersion).toBe('2.9.7');
         expect(document.querySelectorAll('.qp-overlay')).toHaveLength(0);
 
         QP.updateBubbleState();
         QP.renderBubbleContent();
         expect(document.querySelectorAll('.qp-overlay')).toHaveLength(0);
-        expect(storage.changelogSeenVersion).toBe('2.9.6');
+        expect(storage.changelogSeenVersion).toBe('2.9.7');
         expect(bubble.textContent).toBe('Fill');
     });
 
@@ -1445,7 +1450,7 @@ describe('first-Add changelog gate', () => {
         window.location.hash = '#/add';
         // A fresh script instance: the gate must key off persisted storage, not
         // in-memory state carried over from the session that saw the changelog.
-        const { QP, storage } = loadScript({ changelogSeenVersion: '2.9.6', tornApiKey: 'abcDEF1234567890' });
+        const { QP, storage } = loadScript({ changelogSeenVersion: '2.9.7', tornApiKey: 'abcDEF1234567890' });
 
         QP.init();
         window.dispatchEvent(new window.HashChangeEvent('hashchange'));
@@ -1453,7 +1458,7 @@ describe('first-Add changelog gate', () => {
         QP.renderBubbleContent();
 
         expect(document.querySelectorAll('.qp-overlay')).toHaveLength(0);
-        expect(storage.changelogSeenVersion).toBe('2.9.6');
+        expect(storage.changelogSeenVersion).toBe('2.9.7');
         expect(QP.shouldShowChangelogForVersion()).toBe(false);
     });
 
@@ -1466,7 +1471,7 @@ describe('first-Add changelog gate', () => {
         const { QP } = loadScript();
         QP.showChangelog();
         const version = document.querySelector('.qp-changelog__version');
-        expect(version.textContent.startsWith('2.9.6 ·')).toBe(true);
+        expect(version.textContent.startsWith('2.9.7 ·')).toBe(true);
         expect(version.textContent).not.toContain('2.9.3');
     });
 
@@ -1478,7 +1483,7 @@ describe('first-Add changelog gate', () => {
             const { QP, storage } = loadScript();
             QP.showChangelog();
             close(document.querySelector('.qp-overlay'));
-            expect(storage.changelogSeenVersion).toBe('2.9.6');
+            expect(storage.changelogSeenVersion).toBe('2.9.7');
         }
     });
 
@@ -1528,7 +1533,7 @@ describe('first-Add changelog gate', () => {
         expect(document.querySelector('.qp-head__title')?.textContent).toBe("What's new");
 
         document.querySelector('#qpChangelogClose').click();
-        expect(storage.changelogSeenVersion).toBe('2.9.6');
+        expect(storage.changelogSeenVersion).toBe('2.9.7');
     });
 });
 
@@ -2468,7 +2473,7 @@ describe('Fill and clear bubble actions', () => {
             // A v2 response with no usable item value falls back to v1, which
             // still resolves the item (with a zero price) so the batch settles.
             requests[0].onload({ responseText: JSON.stringify({ items: [{ id: 206 }] }) });
-            await vi.advanceTimersByTimeAsync(600);
+            await vi.advanceTimersByTimeAsync(700);
             expect(requests[1].url).toContain('/torn/206?selections=items');
             requests[1].onload({ responseText: JSON.stringify({ items: {} }) });
             await run;
@@ -2504,21 +2509,24 @@ describe('Fill and clear bubble actions', () => {
     });
 });
 
-describe('v2.9.6 changelog order and settings info action', () => {
+describe('v2.9.7 changelog order and settings info action', () => {
     beforeEach(() => {
         document.body.innerHTML = '';
         window.location.hash = '';
         vi.restoreAllMocks();
     });
 
-    it('lists the user-visible v2.9.6 changes first, in priority order', () => {
+    it('lists the user-visible v2.9.7 changes first, in priority order', () => {
         const { QP } = loadScript();
         QP.showChangelog();
         const items = [...document.querySelectorAll('.qp-changelog__list li')].map(li => li.textContent);
 
         const order = [
-            /stuck "Quick Add \/ Undo" tooltip/i,
-            /fails to fetch a price now says so in a toast/i
+            /fatal Torn API error/i,
+            /Leaving the bazaar page cancels/i,
+            /700 ms apart/i,
+            /Quick Add button/i,
+            /accessible names/i
         ];
         expect(items).toHaveLength(order.length);
         order.forEach((note, index) => expect(items[index]).toMatch(note));
@@ -2560,7 +2568,7 @@ describe('v2.9.6 changelog order and settings info action', () => {
         expect(overlays).toHaveLength(2);
         expect(overlays[0]).toBe(settingsOverlay);
         expect(overlays[1].querySelector('.qp-head__title')?.textContent).toBe("What's new");
-        expect(overlays[1].querySelector('.qp-changelog__list li')?.textContent).toMatch(/stuck "Quick Add \/ Undo" tooltip/i);
+        expect(overlays[1].querySelector('.qp-changelog__list li')?.textContent).toMatch(/fatal Torn API error/i);
     });
 
     it.each([
@@ -2582,7 +2590,7 @@ describe('v2.9.6 changelog order and settings info action', () => {
         expect(document.querySelectorAll('.qp-overlay')).toHaveLength(1);
         expect(document.querySelector('.qp-overlay')).toBe(settingsOverlay);
         expect(document.body.contains(settingsOverlay)).toBe(true);
-        expect(storage.changelogSeenVersion).toBe('2.9.6');
+        expect(storage.changelogSeenVersion).toBe('2.9.7');
 
         // Interactive: editing and saving still works, and saving closes settings.
         const apiInput = settingsOverlay.querySelector('#qpApiKey');
@@ -2839,5 +2847,684 @@ describe('unslop review fixes', () => {
 
     it('keeps the off toggle track at 3:1 or better against the card', () => {
         expect(contrast(tokenHex('qp-track'), tokenHex('qp-field-bg'))).toBeGreaterThanOrEqual(3);
+    });
+});
+
+// ── Audit fixes ──────────────────────────────────────────────────────────
+
+describe('fatal API errors halt the request queue', () => {
+    async function startQueue() {
+        await vi.advanceTimersByTimeAsync(0);
+    }
+
+    it('stops requesting, fails every queued callback once, and allows a later retry', async () => {
+        vi.useFakeTimers();
+        try {
+            const requests = [];
+            const { QP } = loadScript({ tornApiKey: 'abcDEF1234567890' }, options => requests.push(options));
+            const results = [];
+            [206, 207, 208].forEach(id => QP.fetchItemData(id, result => results.push([id, result])));
+            await startQueue();
+            expect(requests).toHaveLength(1);
+
+            requests[0].onload({ responseText: JSON.stringify({ error: { code: 2, error: 'bad key' } }) });
+            await vi.advanceTimersByTimeAsync(700);
+
+            expect(requests).toHaveLength(1);
+            expect(results).toEqual([
+                [206, { marketValue: 0, sellPrice: 0 }],
+                [207, { marketValue: 0, sellPrice: 0 }],
+                [208, { marketValue: 0, sellPrice: 0 }]
+            ]);
+
+            // While halted, a new fetch must not reach the network.
+            const late = vi.fn();
+            QP.fetchItemData(309, late);
+            await vi.advanceTimersByTimeAsync(700);
+            expect(requests).toHaveLength(1);
+            expect(late).toHaveBeenCalledWith({ marketValue: 0, sellPrice: 0 });
+
+            // A fresh user action may try again.
+            QP.resetQueueHalt();
+            QP.fetchItemData(309, late);
+            await startQueue();
+            expect(requests).toHaveLength(2);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
+
+describe('fatal API errors stop an Update All run', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '';
+        window.location.hash = '#/manage';
+        vi.restoreAllMocks();
+    });
+
+    function showManageRows(ids) {
+        const panel = document.createElement('div');
+        const heading = document.createElement('div');
+        heading.setAttribute('role', 'heading');
+        heading.textContent = 'Manage your Bazaar';
+        panel.appendChild(heading);
+        ids.forEach(id => {
+            const item = document.createElement('div');
+            item.className = 'item___abc';
+            const title = document.createElement('div');
+            title.className = 'title-wrap';
+            title.textContent = `Item ${id}`;
+            const imageWrap = document.createElement('div');
+            imageWrap.className = 'image-wrap';
+            const image = document.createElement('img');
+            image.src = `https://www.torn.com/images/items/${id}/large.png`;
+            imageWrap.appendChild(image);
+            title.prepend(imageWrap);
+            const priceDiv = document.createElement('div');
+            priceDiv.className = 'price';
+            const input = document.createElement('input');
+            input.className = 'input-money';
+            input.value = '100';
+            priceDiv.appendChild(input);
+            item.append(title, priceDiv);
+            panel.appendChild(item);
+        });
+        document.body.appendChild(panel);
+    }
+
+    it('sends one request, shows one error toast, and resets the bubble', async () => {
+        vi.useFakeTimers();
+        try {
+            const requests = [];
+            const { QP } = loadScript({ tornApiKey: 'abcDEF1234567890' }, options => requests.push(options));
+            const bubble = QP.createFloatingBubble();
+            showManageRows([206, 207, 208]);
+
+            const run = QP.updateAllManagePrices();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(requests).toHaveLength(1);
+
+            requests[0].onload({ responseText: JSON.stringify({ error: { code: 2, error: 'bad key' } }) });
+            await vi.advanceTimersByTimeAsync(0);
+
+            // If the run still issues requests, answer them so `run` settles and
+            // the assertions below report the real request and toast counts.
+            for (let i = 1; i < requests.length; i++) {
+                requests[i].onload({ responseText: JSON.stringify({ error: { code: 2, error: 'bad key' } }) });
+                await vi.advanceTimersByTimeAsync(0);
+            }
+            await run;
+
+            expect(requests).toHaveLength(1);
+            expect(document.querySelectorAll('.qp-toast-error')).toHaveLength(1);
+            expect(bubble.classList.contains('qp-bubble-busy')).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
+
+describe('fatal API errors stop a Quick Fill run', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '';
+        window.location.hash = '#/add';
+        vi.restoreAllMocks();
+    });
+
+    function showAddRows(ids) {
+        const list = document.createElement('ul');
+        list.className = 'items-cont';
+        ids.forEach(id => {
+            const item = document.createElement('li');
+            item.className = 'clearfix';
+            const title = document.createElement('div');
+            title.className = 'title-wrap';
+            title.textContent = `Item ${id}`;
+            const imageWrap = document.createElement('div');
+            imageWrap.className = 'image-wrap';
+            const image = document.createElement('img');
+            image.src = `https://www.torn.com/images/items/${id}/large.png`;
+            imageWrap.appendChild(image);
+            title.appendChild(imageWrap);
+            const amount = document.createElement('div');
+            amount.className = 'amount-main-wrap';
+            const price = document.createElement('div');
+            price.className = 'price';
+            const priceRow = document.createElement('div');
+            priceRow.appendChild(document.createElement('input'));
+            price.appendChild(priceRow);
+            amount.appendChild(price);
+            item.append(title, amount);
+            list.appendChild(item);
+        });
+        document.body.appendChild(list);
+    }
+
+    it('sends one request, shows one error toast, and leaves prices untouched', async () => {
+        vi.useFakeTimers();
+        try {
+            const requests = [];
+            const { QP } = loadScript({ tornApiKey: 'abcDEF1234567890' }, options => requests.push(options));
+            const bubble = QP.createFloatingBubble();
+            showAddRows([206, 207, 208]);
+
+            const run = QP.fillAllItems();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(requests).toHaveLength(1);
+
+            requests[0].onload({ responseText: JSON.stringify({ error: { code: 8, error: 'IP blocked' } }) });
+            await vi.advanceTimersByTimeAsync(1000);
+            await run;
+
+            expect(requests).toHaveLength(1);
+            expect(document.querySelectorAll('.qp-toast-error')).toHaveLength(1);
+            expect(document.querySelectorAll('.qp-toast-error')[0].textContent).toContain('IP');
+            expect(bubble.classList.contains('qp-bubble-busy')).toBe(false);
+            document.querySelectorAll('ul.items-cont input').forEach(input => expect(input.value).toBe(''));
+            expect(QP.getBubbleMode()).toBe('fill');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
+
+describe('item button form safety', () => {
+    function buildButton(QP) {
+        return QP.buildItemButton(
+            { isRanked: false, bonus: null, rarity: null },
+            {
+                containerClass: 'quick-price-btn',
+                buttonClass: 'qp-item-btn',
+                svg: QP.getMaterialIcon('add'),
+                normalTitle: 'Quick Add / Undo'
+            }
+        );
+    }
+
+    it('creates a non-submitting button', () => {
+        const { QP } = loadScript();
+        const { btnInput } = buildButton(QP);
+        expect(btnInput.type).toBe('button');
+    });
+
+    it('does not submit an enclosing form when clicked', () => {
+        const { QP } = loadScript();
+        const form = document.createElement('form');
+        const submitted = vi.fn(event => event.preventDefault());
+        form.addEventListener('submit', submitted);
+        const { btnInput } = buildButton(QP);
+        form.appendChild(btnInput);
+        document.body.appendChild(form);
+
+        btnInput.click();
+
+        expect(submitted).not.toHaveBeenCalled();
+        form.remove();
+    });
+});
+
+describe('row setup retries until the row is complete', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '';
+        window.location.hash = '#/add';
+        vi.restoreAllMocks();
+    });
+
+    function addIncompleteRow(amountClass = 'amount-main-wrap', priceClass = 'price') {
+        const item = document.createElement('li');
+        item.className = 'clearfix';
+        const title = document.createElement('div');
+        title.className = 'title-wrap';
+        title.textContent = 'Test Item';
+        const imageWrap = document.createElement('div');
+        imageWrap.className = 'image-wrap';
+        title.appendChild(imageWrap);
+        const amount = document.createElement('div');
+        amount.className = amountClass;
+        const price = document.createElement('div');
+        price.className = priceClass;
+        const priceRow = document.createElement('div');
+        priceRow.appendChild(document.createElement('input'));
+        price.appendChild(priceRow);
+        amount.appendChild(price);
+        item.append(title, amount);
+        document.body.appendChild(item);
+        return { item, imageWrap };
+    }
+
+    it('adds the button once the image renders, and never twice', () => {
+        const { QP } = loadScript({ tornApiKey: 'abcDEF1234567890' });
+        const row = addIncompleteRow();
+
+        QP.addQuickPriceButton(row.item);
+        expect(row.item.querySelectorAll('.quick-price-btn')).toHaveLength(0);
+
+        const image = document.createElement('img');
+        image.src = 'https://www.torn.com/images/items/206/large.png';
+        row.imageWrap.appendChild(image);
+
+        QP.addQuickPriceButton(row.item);
+        expect(row.item.querySelectorAll('.quick-price-btn')).toHaveLength(1);
+
+        QP.addQuickPriceButton(row.item);
+        expect(row.item.querySelectorAll('.quick-price-btn')).toHaveLength(1);
+    });
+
+    // fillItemPrice has always accepted Torn's hashed `amount___` layout; the
+    // button injector hardcoded `amount-main-wrap` and silently skipped those
+    // rows, so Quick Fill could price a row that had no Quick Add button.
+    it('adds the button to the hashed amount___ layout', () => {
+        const { QP } = loadScript({ tornApiKey: 'abcDEF1234567890' });
+        const row = addIncompleteRow('amount___abc123', 'price___xyz789');
+        const image = document.createElement('img');
+        image.src = 'https://www.torn.com/images/items/206/large.png';
+        row.imageWrap.appendChild(image);
+
+        QP.addQuickPriceButton(row.item);
+
+        expect(row.item.querySelectorAll('.quick-price-btn')).toHaveLength(1);
+    });
+
+    // The amount and price wrappers are siblings in Torn's hashed layout, so a
+    // price input search scoped to the amount wrapper finds nothing.
+    it('adds the button when amount___ and price___ are siblings', () => {
+        const { QP } = loadScript({ tornApiKey: 'abcDEF1234567890' });
+        const item = document.createElement('li');
+        item.className = 'clearfix';
+        const title = document.createElement('div');
+        title.className = 'title-wrap';
+        title.textContent = 'Test Item';
+        const imageWrap = document.createElement('div');
+        imageWrap.className = 'image-wrap';
+        const image = document.createElement('img');
+        image.src = 'https://www.torn.com/images/items/206/large.png';
+        imageWrap.appendChild(image);
+        title.appendChild(imageWrap);
+        const amount = document.createElement('div');
+        amount.className = 'amount___abc123';
+        const price = document.createElement('div');
+        price.className = 'price___xyz789';
+        const priceRow = document.createElement('div');
+        priceRow.appendChild(document.createElement('input'));
+        price.appendChild(priceRow);
+        item.append(title, amount, price);
+        document.body.appendChild(item);
+
+        QP.addQuickPriceButton(item);
+
+        expect(item.querySelectorAll('.quick-price-btn')).toHaveLength(1);
+    });
+});
+
+describe('dialog focus', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '';
+        window.location.hash = '';
+        vi.restoreAllMocks();
+    });
+
+    it('moves focus into the settings dialog when it opens', () => {
+        const { QP } = loadScript();
+        QP.showSettingsPanel();
+        const overlay = document.querySelector('.qp-overlay');
+        expect(document.activeElement).toBe(overlay.querySelector('#qpCancel'));
+    });
+});
+
+describe('stored settings are clamped on read', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '';
+        vi.restoreAllMocks();
+    });
+
+    it('falls back to safe values for malformed stored settings', () => {
+        const { QP } = loadScript({
+            discountPercent: '0"><img src=x>',
+            cacheTimeoutMin: 'abc'
+        });
+        expect(QP.CONFIG.defaultDiscount).toBe(0);
+        expect(QP.CONFIG.cacheTimeoutMin).toBe(5);
+        expect(QP.CONFIG.cacheTimeout).toBe(5 * 60 * 1000);
+    });
+
+    it('bounds the cache lifetime to 1-120 minutes', () => {
+        expect(loadScript({ cacheTimeoutMin: 0 }).QP.CONFIG.cacheTimeoutMin).toBe(1);
+        expect(loadScript({ cacheTimeoutMin: 999 }).QP.CONFIG.cacheTimeoutMin).toBe(120);
+    });
+
+    it('clamps values written through the setters', () => {
+        const { QP } = loadScript();
+        QP.CONFIG.defaultDiscount = 150;
+        expect(QP.CONFIG.defaultDiscount).toBe(99.9);
+        QP.CONFIG.cacheTimeoutMin = 0;
+        expect(QP.CONFIG.cacheTimeoutMin).toBe(1);
+        QP.CONFIG.cacheTimeoutMin = 999;
+        expect(QP.CONFIG.cacheTimeoutMin).toBe(120);
+    });
+
+    it('renders the clamped values without interpreting stored strings as HTML', () => {
+        const { QP } = loadScript({
+            discountPercent: '0"><img src=x>',
+            cacheTimeoutMin: 'abc'
+        });
+        QP.showSettingsPanel();
+        expect(document.querySelector('#qpDiscount').value).toBe('0');
+        expect(document.querySelector('#qpCacheMin').value).toBe('5');
+        expect(document.querySelector('.qp-overlay img')).toBe(null);
+    });
+});
+
+describe('settings toggles have accessible names', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '';
+        vi.restoreAllMocks();
+    });
+
+    it.each(['qpNpcCheck', 'qpRwCheck', 'qpDollarCheck', 'qpBelowMarket'])(
+        'gives #%s a non-empty aria-label',
+        id => {
+            const { QP } = loadScript();
+            QP.showSettingsPanel();
+            const input = document.getElementById(id);
+            expect(input).toBeTruthy();
+            expect(input.getAttribute('aria-label')?.trim()).toBeTruthy();
+        }
+    );
+});
+
+describe('confirm dialog text is not markup', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '';
+        vi.restoreAllMocks();
+    });
+
+    it('renders title and confirm text literally', () => {
+        const { QP } = loadScript();
+        QP.qpConfirm('message', {
+            title: '<img src=x id="qpInjected">',
+            confirmText: '<b id="qpInjectedText">Yes</b>'
+        });
+        const overlay = document.querySelector('.qp-overlay');
+        expect(overlay.querySelector('#qpInjected')).toBe(null);
+        expect(overlay.querySelector('#qpInjectedText')).toBe(null);
+        expect(overlay.querySelector('.qp-head__title').textContent).toBe('<img src=x id="qpInjected">');
+        expect(overlay.querySelector('[data-qp="ok"]').textContent).toBe('<b id="qpInjectedText">Yes</b>');
+    });
+});
+
+describe('userscript metadata', () => {
+    it('grants GM_info so VERSION can track @version', () => {
+        const script = readFileSync(resolve(testDir, '../torn-bazaar-quick-pricer.user.js'), 'utf8');
+        expect(script).toMatch(/^\/\/ @grant\s+GM_info$/m);
+    });
+
+    it('no longer toggles the unused .qp-on class', () => {
+        const script = readFileSync(resolve(testDir, '../torn-bazaar-quick-pricer.user.js'), 'utf8');
+        expect(script).not.toMatch(/\bqp-on\b/);
+    });
+});
+
+describe('decorative SVG icons do not receive pointer events', () => {
+    it('disables pointer events on overlay and item-button SVG icons', () => {
+        const script = readFileSync(resolve(testDir, '../torn-bazaar-quick-pricer.user.js'), 'utf8');
+        expect(script).toMatch(/\.qp-overlay svg\s*,\s*\.qp-item-btn svg\s*\{[^}]*pointer-events:\s*none\s*;[^}]*\}/);
+    });
+});
+
+describe('batch merge leaves no item behind', () => {
+    it('keeps the unconsumed tail queued for the next request', () => {
+        const { QP } = loadScript();
+        const queue = [
+            { type: 'v2-batch', itemIds: [11, 12], retries: 0 },
+            { type: 'v1', itemIds: [13], retries: 0 }
+        ];
+
+        const merged = QP.mergeQueuedV2Items([1, 2, 3, 4, 5, 6, 7, 8, 9], queue);
+
+        expect(merged).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 11]);
+        expect(queue.map(entry => entry.type)).toEqual(['v2-batch', 'v1']);
+        expect(queue[0].itemIds).toEqual([12]);
+        expect(queue[1].itemIds).toEqual([13]);
+    });
+
+    it('re-queues a multi-item entry after filling a batch', () => {
+        const { QP } = loadScript();
+        const queue = [{ type: 'v2-batch', itemIds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], retries: 0 }];
+
+        const merged = QP.mergeQueuedV2Items([], queue);
+
+        expect(merged).toHaveLength(QP.V2_BATCH_SIZE);
+        expect(queue).toHaveLength(1);
+        expect(queue[0].itemIds).toEqual([11, 12]);
+    });
+});
+
+describe('route changes cancel in-flight work', () => {
+    const apiKey = 'abcDEF1234567890';
+
+    beforeEach(() => {
+        document.body.innerHTML = '';
+        window.location.hash = '#/manage';
+        vi.restoreAllMocks();
+    });
+
+    function showManageRows(ids) {
+        const panel = document.createElement('div');
+        const heading = document.createElement('div');
+        heading.setAttribute('role', 'heading');
+        heading.textContent = 'Manage your Bazaar';
+        panel.appendChild(heading);
+        ids.forEach(id => {
+            const item = document.createElement('div');
+            item.className = 'item___abc';
+            const title = document.createElement('div');
+            title.className = 'title-wrap';
+            title.textContent = `Item ${id}`;
+            const imageWrap = document.createElement('div');
+            imageWrap.className = 'image-wrap';
+            const image = document.createElement('img');
+            image.src = `https://www.torn.com/images/items/${id}/large.png`;
+            imageWrap.appendChild(image);
+            title.prepend(imageWrap);
+            const priceDiv = document.createElement('div');
+            priceDiv.className = 'price';
+            const input = document.createElement('input');
+            input.className = 'input-money';
+            input.value = '100';
+            priceDiv.appendChild(input);
+            item.append(title, priceDiv);
+            panel.appendChild(item);
+        });
+        document.body.appendChild(panel);
+    }
+
+    function leavePage() {
+        window.location.hash = '#/add';
+        window.dispatchEvent(new window.Event('hashchange'));
+    }
+
+    it('settles the batch, writes no prices, sends no more requests, and can run again', async () => {
+        vi.useFakeTimers();
+        try {
+            const requests = [];
+            const { QP } = loadScript({ tornApiKey: apiKey }, options => requests.push(options));
+            const bubble = QP.createFloatingBubble();
+            showManageRows([206, 207, 208]);
+
+            const run = QP.updateAllManagePrices();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(requests).toHaveLength(1);
+
+            leavePage();
+            requests[0].onload({ responseText: JSON.stringify({ items: [
+                { id: 206, value: { market_price: 1000, sell_price: 900 } }
+            ] }) });
+            await vi.advanceTimersByTimeAsync(1000);
+            await run;
+
+            expect(requests).toHaveLength(1);
+            const input = document.querySelector('input.input-money');
+            expect(input.value).toBe('100');
+            expect(input.disabled).toBe(false);
+            expect(input.style.opacity).toBe('1');
+            expect(document.querySelectorAll('.qp-toast-error')).toHaveLength(0);
+            expect(bubble.classList.contains('qp-bubble-busy')).toBe(false);
+
+            // Back on the page, a new run is a fresh, working batch. The cancelled
+            // response was still cached, so clear it to force a real request.
+            QP.clearPriceCache();
+            window.location.hash = '#/manage';
+            window.dispatchEvent(new window.Event('hashchange'));
+            const second = QP.updateAllManagePrices();
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(requests).toHaveLength(2);
+
+            // Settle it too, so no timers or promises leak into the next test.
+            leavePage();
+            await vi.advanceTimersByTimeAsync(1000);
+            await second;
+            expect(bubble.classList.contains('qp-bubble-busy')).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('dismisses the confirm dialog on route change so the batch settles', async () => {
+        vi.useFakeTimers();
+        try {
+            const requests = [];
+            const { QP } = loadScript({ tornApiKey: apiKey }, options => requests.push(options));
+            const bubble = QP.createFloatingBubble();
+            showManageRows([206]);
+
+            const run = QP.updateAllManagePrices();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(requests).toHaveLength(1);
+
+            requests[0].onload({ responseText: JSON.stringify({ items: [
+                { id: 206, value: { market_price: 1000, sell_price: 900 } }
+            ] }) });
+            const confirmOverlay = document.querySelector('.qp-overlay');
+            expect(confirmOverlay).toBeTruthy();
+
+            leavePage();
+            expect(confirmOverlay.isConnected).toBe(false);
+            await run;
+
+            expect(document.querySelector('input.input-money').value).toBe('100');
+            expect(bubble.classList.contains('qp-bubble-busy')).toBe(false);
+
+            // The bubble is usable again: a later run issues a request.
+            QP.clearPriceCache();
+            window.location.hash = '#/manage';
+            window.dispatchEvent(new window.Event('hashchange'));
+            const second = QP.updateAllManagePrices();
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(requests).toHaveLength(2);
+
+            leavePage();
+            await vi.advanceTimersByTimeAsync(1000);
+            await second;
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('ignores a cancelled request that answers after a new run started', async () => {
+        vi.useFakeTimers();
+        try {
+            const requests = [];
+            const { QP } = loadScript({ tornApiKey: apiKey }, options => requests.push(options));
+            QP.createFloatingBubble();
+            showManageRows([206]);
+
+            const first = QP.updateAllManagePrices();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(requests).toHaveLength(1);
+
+            leavePage();
+            await first;
+
+            // Start a fresh run before the abandoned request answers.
+            QP.clearPriceCache();
+            window.location.hash = '#/manage';
+            window.dispatchEvent(new window.Event('hashchange'));
+            const second = QP.updateAllManagePrices();
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(requests).toHaveLength(2);
+
+            // The stale response must not resolve the new run or queue fallbacks.
+            requests[0].onload({ responseText: JSON.stringify({ items: [
+                { id: 206, value: { market_price: 111, sell_price: 100 } }
+            ] }) });
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(document.querySelector('input.input-money').value).toBe('100');
+            expect(requests).toHaveLength(2);
+
+            requests[1].onload({ responseText: JSON.stringify({ items: [
+                { id: 206, value: { market_price: 105, sell_price: 100 } }
+            ] }) });
+            await vi.advanceTimersByTimeAsync(1000);
+            await second;
+
+            expect(requests).toHaveLength(2);
+            expect(document.querySelector('input.input-money').value).toBe('105');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('aborts the in-flight request when a route change cancels it', async () => {
+        vi.useFakeTimers();
+        try {
+            const requests = [];
+            const abort = vi.fn();
+            const { QP } = loadScript({ tornApiKey: apiKey }, options => {
+                requests.push(options);
+                return { abort };
+            });
+            QP.createFloatingBubble();
+            showManageRows([206]);
+
+            const run = QP.updateAllManagePrices();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(requests).toHaveLength(1);
+
+            leavePage();
+            expect(abort).toHaveBeenCalledTimes(1);
+
+            await vi.advanceTimersByTimeAsync(1000);
+            await run;
+            expect(requests).toHaveLength(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('does not cancel on a hash change within the same route', async () => {
+        vi.useFakeTimers();
+        try {
+            const requests = [];
+            const { QP } = loadScript({ tornApiKey: apiKey }, options => requests.push(options));
+            QP.createFloatingBubble();
+            showManageRows([206]);
+
+            const run = QP.updateAllManagePrices();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(requests).toHaveLength(1);
+
+            // Same route: this must not discard the in-flight request.
+            window.dispatchEvent(new window.Event('hashchange'));
+
+            requests[0].onload({ responseText: JSON.stringify({ items: [
+                { id: 206, value: { market_price: 105, sell_price: 100 } }
+            ] }) });
+            await vi.advanceTimersByTimeAsync(1000);
+            await run;
+
+            expect(document.querySelector('input.input-money').value).toBe('105');
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

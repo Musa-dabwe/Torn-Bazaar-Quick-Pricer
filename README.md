@@ -4,7 +4,7 @@ A userscript for [Torn](https://www.torn.com) that fills your bazaar listings wi
 market-based prices in one click — per item or for the whole page — with configurable
 discounting, NPC-floor protection, and ranked-war weapon detection.
 
-**Current version: 2.9.6** — see the [CHANGELOG](CHANGELOG.md) for the release history.
+**Current version: 2.9.7** — see the [CHANGELOG](CHANGELOG.md) for the release history.
 
 ## Features
 
@@ -43,9 +43,9 @@ discounting, NPC-floor protection, and ranked-war weapon detection.
     no longer see.
   - **Manage bazaar:** the bubble shows a `refresh` icon; tapping it runs Update All.
   - If you navigate away from Add/Manage while a batch is still running, the bubble
-    hides at once — including when that batch finishes. Coming back re-renders the
-    route state.
-  - The release notes for 2.9.6 open automatically on your first **Add items** visit
+    hides at once and its queued requests are cancelled. Coming back re-renders the
+    route state and a new run works normally.
+  - The release notes for 2.9.7 open automatically on your first **Add items** visit
     after the update, and once you close them (close button, scrim, or Escape) they
     are not shown again for that version. You can reopen them any time from the info
     button in the settings header.
@@ -55,11 +55,13 @@ discounting, NPC-floor protection, and ranked-war weapon detection.
   for provenance, legacy-serialization details, and Apache License 2.0 attribution.
 - **Rate-limit aware** — fresh cache entries are reused without a network request.
   Uncached item IDs are collected into bounded API v2 batches of up to 10, queued
-  with 600 ms spacing to stay inside Torn's 100 requests/minute limit, deduplicated,
-  cached, and retried with backoff when rate-limited. If a v2 batch has no usable
-  expected-schema items, the whole batch falls back to the existing per-item v1
-  path. The v2 migration is limited to public price lookup; it does not convert the
-  rest of the script.
+  with 700 ms spacing for headroom under Torn's 100 requests/minute limit (shared
+  across all of a player's keys), deduplicated, cached, and retried with backoff
+  when rate-limited. A fatal API error (bad key, IP block, API disabled) stops the
+  run after a single message, and leaving the page cancels queued work. If a v2
+  batch has no usable expected-schema items, the whole batch falls back to the
+  existing per-item v1 path. The v2 migration is limited to public price lookup;
+  it does not convert the rest of the script.
 
 ## Installation
 
@@ -95,7 +97,7 @@ to that service.
 Long-press the floating bubble for 350 ms on the **Add items** or **Manage bazaar**
 route (the bubble is hidden elsewhere).
 
-The `info` button in the settings header opens the 2.9.6 release notes **on top of**
+The `info` button in the settings header opens the 2.9.7 release notes **on top of**
 the settings panel, which is also how you reopen them after the first automatic
 display. The changelog owns the top position: its close button, scrim, and Escape all
 dismiss only the notes, leaving the settings panel open with your unsaved edits

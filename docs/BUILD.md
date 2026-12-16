@@ -2,12 +2,27 @@
 
 ## Overview
 - **Purpose**: Userscript for filling and updating Torn bazaar listings with market-based prices.
-- **Current Version**: 2.9.6
-- **Status**: v2.9.6 current (PDA stuck-tooltip fix); the graphite UI, API v2
-  batching/manual verification and the live desktop/PDA smoke test are inherited
-  release gates — the tooltip fix still needs a real-device Torn PDA confirmation
+- **Current Version**: 2.9.7
+- **Status**: v2.9.7 current (audit fixes); the graphite UI, API v2 batching/manual
+  verification and the live desktop/PDA smoke test are inherited release gates — the
+  cancellation and add-button fixes still need a real Torn/PDA confirmation
 
 ## Development Timeline
+### 2026-12-16 — v2.9.7 audit fixes
+- A fatal Torn API error (2, 8, 9) halts the whole batch after one toast; a later
+  user action clears the halt. Request spacing is 700 ms and rate-limited v2 batches
+  no longer fan out into per-item v1 requests.
+- Route changes cancel queued and in-flight work, dismiss an open confirm dialog, and
+  settle the batch. Dispatch-generation guards keep late responses from touching the
+  queue, cache, or a newer run.
+- Add-page buttons and Quick Fill share the same price-wrapper lookup, including
+  hashed `amount___` / `price___` siblings. Rows are marked processed only after
+  their button is inserted.
+- Settings clamp discount and cache lifetime on read/write, toggles have accessible
+  names, dialogs take focus, `qpConfirm` text is literal, and item buttons are
+  `type="button"`.
+- Version bumped to 2.9.7 in the userscript, `package.json`, the lockfile and docs.
+
 ### 2026-12-15 — v2.9.6 PDA tooltip fix
 Session: [session-2026-12-15-v2.9.6-pda-tooltip.md](sessions/session-2026-12-15-v2.9.6-pda-tooltip.md)
 - Issue #30: Android WebView forwards an element's `title` to the container view's
