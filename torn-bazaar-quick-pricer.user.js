@@ -225,7 +225,6 @@
         itemImage: 'div.image-wrap img',
         amountWrap: 'div[class*="amount___"], div.amount-main-wrap',
         priceWrap: 'div[class*="price___"], div.price',
-        priceInputs: 'div[class*="price___"] div input, div.price div input',
         quantityCheckbox: 'div.choice-container, [class*="choiceContainer___"]',
         // Manage page
         manageItems: 'div[class*="item___"]',
@@ -2288,11 +2287,11 @@
         if (!image) return;
         const itemId = getItemIdFromImage(image);
         if (!itemId) return;
-        // Same amount-wrap selector as fillItemPrice: Torn serves both the legacy
-        // `amount-main-wrap` layout and hashed `amount___` classnames.
-        const amountDiv = itemElement.querySelector(SELECTORS.amountWrap);
-        if (!amountDiv) return;
-        const priceInputs = amountDiv.querySelectorAll(SELECTORS.priceInputs);
+        // Find the price inputs the same way fillItemPrice does: the price wrapper
+        // can sit anywhere in the row, not necessarily inside the amount wrapper.
+        // Torn's hashed layout renders amount___ and price___ as siblings.
+        const priceDiv = itemElement.querySelector(SELECTORS.priceWrap);
+        const priceInputs = priceDiv ? priceDiv.querySelectorAll('input') : [];
         if (priceInputs.length === 0) return;
 
         const rwInfo = getRWBonusInfo(itemElement);

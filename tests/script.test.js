@@ -3121,6 +3121,36 @@ describe('row setup retries until the row is complete', () => {
 
         expect(row.item.querySelectorAll('.quick-price-btn')).toHaveLength(1);
     });
+
+    // The amount and price wrappers are siblings in Torn's hashed layout, so a
+    // price input search scoped to the amount wrapper finds nothing.
+    it('adds the button when amount___ and price___ are siblings', () => {
+        const { QP } = loadScript({ tornApiKey: 'abcDEF1234567890' });
+        const item = document.createElement('li');
+        item.className = 'clearfix';
+        const title = document.createElement('div');
+        title.className = 'title-wrap';
+        title.textContent = 'Test Item';
+        const imageWrap = document.createElement('div');
+        imageWrap.className = 'image-wrap';
+        const image = document.createElement('img');
+        image.src = 'https://www.torn.com/images/items/206/large.png';
+        imageWrap.appendChild(image);
+        title.appendChild(imageWrap);
+        const amount = document.createElement('div');
+        amount.className = 'amount___abc123';
+        const price = document.createElement('div');
+        price.className = 'price___xyz789';
+        const priceRow = document.createElement('div');
+        priceRow.appendChild(document.createElement('input'));
+        price.appendChild(priceRow);
+        item.append(title, amount, price);
+        document.body.appendChild(item);
+
+        QP.addQuickPriceButton(item);
+
+        expect(item.querySelectorAll('.quick-price-btn')).toHaveLength(1);
+    });
 });
 
 describe('dialog focus', () => {
