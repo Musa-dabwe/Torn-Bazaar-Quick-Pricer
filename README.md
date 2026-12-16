@@ -55,11 +55,13 @@ discounting, NPC-floor protection, and ranked-war weapon detection.
   for provenance, legacy-serialization details, and Apache License 2.0 attribution.
 - **Rate-limit aware** — fresh cache entries are reused without a network request.
   Uncached item IDs are collected into bounded API v2 batches of up to 10, queued
-  with 600 ms spacing to stay inside Torn's 100 requests/minute limit, deduplicated,
-  cached, and retried with backoff when rate-limited. If a v2 batch has no usable
-  expected-schema items, the whole batch falls back to the existing per-item v1
-  path. The v2 migration is limited to public price lookup; it does not convert the
-  rest of the script.
+  with 700 ms spacing for headroom under Torn's 100 requests/minute limit (shared
+  across all of a player's keys), deduplicated, cached, and retried with backoff
+  when rate-limited. A fatal API error (bad key, IP block, API disabled) stops the
+  run after a single message, and leaving the page cancels queued work. If a v2
+  batch has no usable expected-schema items, the whole batch falls back to the
+  existing per-item v1 path. The v2 migration is limited to public price lookup;
+  it does not convert the rest of the script.
 
 ## Installation
 

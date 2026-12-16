@@ -225,7 +225,7 @@
         itemImage: 'div.image-wrap img',
         amountWrap: 'div[class*="amount___"], div.amount-main-wrap',
         priceWrap: 'div[class*="price___"], div.price',
-        priceInputs: 'div.price div input',
+        priceInputs: 'div[class*="price___"] div input, div.price div input',
         quantityCheckbox: 'div.choice-container, [class*="choiceContainer___"]',
         // Manage page
         manageItems: 'div[class*="item___"]',
@@ -752,6 +752,9 @@
         setTimeout(() => toast.remove(), duration);
     }
 
+    /** Dismiss handlers for dialogs whose awaiting batch must settle on cancel. */
+    const cancellableDialogs = new Set();
+
     /**
      * Non-blocking replacement for window.confirm, styled like the settings modal.
      * @returns {Promise<boolean>} true if the user confirmed
@@ -782,7 +785,13 @@
             overlay.querySelector('[data-qp="ok"]').textContent = opts.confirmText || 'Confirm';
             overlay.querySelector('.qp-confirm-text').textContent = message;
             document.body.appendChild(overlay);
-            const done = (val) => { overlay.remove(); resolve(val); };
+            const done = (val) => {
+                cancellableDialogs.delete(dismiss);
+                overlay.remove();
+                resolve(val);
+            };
+            const dismiss = () => done(false);
+            cancellableDialogs.add(dismiss);
             overlay.querySelector('[data-qp="ok"]').onclick = () => done(true);
             overlay.querySelector('[data-qp="cancel"]').onclick = () => done(false);
             overlay.onclick = (e) => { if (e.target === overlay) done(false); };
@@ -1079,7 +1088,7 @@
             CONFIG.skipRwWeapons = overlay.querySelector('#qpRwCheck').checked;
             CONFIG.skipDollarItems = overlay.querySelector('#qpDollarCheck').checked;
             CONFIG.priceBelowMarket = overlay.querySelector('#qpBelowMarket').checked;
-            CONFIG.cacheTimeoutMin = Math.min(Math.max(parseInt(overlay.querySelector('#qpCacheMin').value, 10) || 5, 1), 120);
+            CONFIG.cacheTimeoutMin = overlay.querySelector('#qpCacheMin').value;
             overlay.remove();
             qpToast('Settings saved', 'success');
         };
@@ -1154,7 +1163,8 @@
      * consumed in place and its unconsumed tail stays queued: dropping it would
      * leave those items' callbacks in pendingRequests forever, so their batch
      * promises would never settle. Stops at the first non-v2 entry to preserve
-     * queue order.
+     * queue order. A retried batch is always unshifted to the head, so the head
+     * entry's retry budget is the one that governs the merged request.
      */
     function mergeQueuedV2Items(itemIds, queue) {
         while (itemIds.length < V2_BATCH_SIZE && queue[0]?.type === 'v2-batch') {
@@ -1202,6 +1212,7 @@
     let isProcessingQueue = false;
     let queueHalted = false;            // set when a fatal API error stops the run
     let runGeneration = 0;              // bumped when a route change discards in-flight work
+    let activeRequest = null;           // GM request handle, so a cancel can abort it
     let requestQueueTimer = null;
     let nextRequestAt = 0;
 
@@ -1250,12 +1261,19 @@
     }
 
     /**
-     * Discard queued and pending work after the user leaves the page (or moves
-     * to another bazaar route). Callers that captured an older generation see
-     * the mismatch and stop before writing a price or opening a dialog.
+     * Discard queued and in-flight work after the user leaves the page (or moves
+     * to another bazaar route). The in-flight request is aborted where the
+     * manager supports it, open cancellable dialogs are dismissed so their
+     * awaiting batch can settle, and callers holding an older generation stop
+     * before touching the queue, the DOM, or the UI.
      */
     function cancelPendingWork() {
         runGeneration++;
+        if (activeRequest && typeof activeRequest.abort === 'function') {
+            try { activeRequest.abort(); } catch { /* request already settled */ }
+        }
+        activeRequest = null;
+        Array.from(cancellableDialogs).forEach(cancel => cancel());
         failAllPending();
     }
 
@@ -1267,8 +1285,13 @@
             return;
         }
         isProcessingQueue = true;
+        // Responses are only allowed to touch state while they belong to the
+        // current run. A request aborted after a route change may still fire its
+        // callback, and it must not queue fallbacks or resolve a newer run.
+        const requestGeneration = runGeneration;
 
         const releaseAndContinue = (delay) => {
+            activeRequest = null;
             isProcessingQueue = false;
             nextRequestAt = Date.now() + delay;
             scheduleRequestQueue(delay);
@@ -1293,11 +1316,12 @@
                 fallbackQueued = true;
                 fallbackToV1(itemIds);
             };
-            GM_xmlhttpRequest({
+            activeRequest = GM_xmlhttpRequest({
                 method: 'GET',
                 url: buildV2ItemsUrl(itemIds, CONFIG.apiKey),
                 timeout: REQUEST_TIMEOUT_MS,
                 onload: response => {
+                    if (requestGeneration !== runGeneration) return;
                     try {
                         const data = JSON.parse(response.responseText);
                         if (data.error) {
@@ -1341,9 +1365,9 @@
                         fallbackOnce();
                     }
                 },
-                onerror: fallbackOnce,
-                ontimeout: fallbackOnce,
-                onabort: fallbackOnce
+                onerror: () => { if (requestGeneration === runGeneration) fallbackOnce(); },
+                ontimeout: () => { if (requestGeneration === runGeneration) fallbackOnce(); },
+                onabort: () => { if (requestGeneration === runGeneration) fallbackOnce(); }
             });
             return;
         }
@@ -1354,11 +1378,12 @@
             finishRequest(itemId, { marketValue: 0, sellPrice: 0 });
             releaseAndContinue(REQUEST_SPACING_MS);
         };
-        GM_xmlhttpRequest({
+        activeRequest = GM_xmlhttpRequest({
             method: 'GET',
             url: `https://api.torn.com/torn/${itemId}?selections=items&key=${CONFIG.apiKey}`,
             timeout: REQUEST_TIMEOUT_MS,
             onload: function(response) {
+                if (requestGeneration !== runGeneration) return;
                 try {
                     const data = JSON.parse(response.responseText);
                     if (data.error) {
@@ -1389,12 +1414,13 @@
                     failItem();
                 }
             },
-            onerror: failItem,
+            onerror: () => { if (requestGeneration === runGeneration) failItem(); },
             ontimeout: function() {
+                if (requestGeneration !== runGeneration) return;
                 console.warn(`[BazaarQuickPricer] Request for item ${itemId} timed out`);
                 failItem();
             },
-            onabort: failItem
+            onabort: () => { if (requestGeneration === runGeneration) failItem(); }
         });
     }
 
@@ -1706,9 +1732,12 @@
             priceInput.disabled = true;
             priceInput.style.opacity = '0.5';
             fetchItemData(itemId, async ({ marketValue, sellPrice }) => {
-                if (generation !== runGeneration) { resolve('cancelled'); return; }
+                // Restore the control even when the run was cancelled: the row can
+                // still be on the page (Add and Manage share one bazaar page), and
+                // a disabled input is not submitted.
                 priceInput.disabled = false;
                 priceInput.style.opacity = '1';
+                if (generation !== runGeneration) { resolve('cancelled'); return; }
                 if (marketValue <= 0) {
                     // The fatal-error toast covers every row of that run.
                     if (!queueHalted) qpToast(`Could not fetch price for ${itemName || 'this item'}`, 'error');
@@ -2291,6 +2320,7 @@
             if (!CONFIG.apiKey) { showApiKeyPrompt(); return; }
             if (rwInfo.isRanked && !(await confirmRwPricing(rwInfo))) return;
             resetQueueHalt(); // an explicit row click is a fresh attempt
+            const generation = runGeneration;
             btnInput.disabled = true;
             btnInput.style.opacity = '0.5';
             fillItemPrice(itemElement).then((filled) => {
@@ -2299,7 +2329,9 @@
                 // A single row tap has no batch summary to report a failure, and
                 // the button's failure hint is a `title` that touch devices no
                 // longer get. Match the Manage page's per-item failure toast.
-                if (!filled && !queueHalted) qpToast(`Could not fetch price for ${getItemName(itemElement) || 'this item'}`, 'error');
+                if (!filled && !queueHalted && generation === runGeneration) {
+                    qpToast(`Could not fetch price for ${getItemName(itemElement) || 'this item'}`, 'error');
+                }
             });
         });
     }
