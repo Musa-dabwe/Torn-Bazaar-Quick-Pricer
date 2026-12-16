@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { loadScript } from './load-script.js';
 
 const testDir = dirname(fileURLToPath(import.meta.url));
@@ -892,7 +892,7 @@ function addQuantityRow({ price = '', quantity = '', checked = false, checkbox =
  */
 function mountBubble(storage = {}, requestHandler = () => {}) {
     const { QP, storage: loadedStorage } = loadScript(
-        { changelogSeenVersion: '2.9.5', ...storage },
+        { changelogSeenVersion: '2.9.6', ...storage },
         requestHandler
     );
     const bubble = QP.createFloatingBubble();
@@ -1245,15 +1245,11 @@ describe('route-aware circular bubble', () => {
         expect(document.querySelector('.qp-toast')?.textContent).toContain('No items found to fill!');
     });
 
-    it('opens and closes the local v2.9.5 changelog by button, scrim, and Escape', () => {
+    it('opens and closes the local v2.9.6 changelog by button, scrim, and Escape', () => {
         const { QP } = loadScript();
         const expectedNotes = [
-            /graphite theme with a brass accent/i,
-            /labels are sentence case, weights are lighter/i,
-            /visible focus ring/i,
-            /fade in instead of bouncing/i,
-            /key icon, and each settings row/i,
-            /price flash after an update/i
+            /stuck "Quick Add \/ Undo" tooltip/i,
+            /fails to fetch a price now says so in a toast/i
         ];
 
         for (const close of [
@@ -1264,7 +1260,7 @@ describe('route-aware circular bubble', () => {
             QP.showChangelog();
             const overlay = document.querySelector('.qp-overlay');
             expect(overlay).toBeTruthy();
-            expect(overlay.textContent).toContain('2.9.5');
+            expect(overlay.textContent).toContain('2.9.6');
             expectedNotes.forEach(note => expect(overlay.textContent).toMatch(note));
             expect(overlay.querySelector('[role="dialog"]')).toBeTruthy();
             close(overlay);
@@ -1394,7 +1390,7 @@ describe('first-Add changelog gate', () => {
         const fresh = loadScript();
         expect(fresh.QP.shouldShowChangelogForVersion()).toBe(true);
         fresh.QP.markChangelogSeen();
-        expect(fresh.storage.changelogSeenVersion).toBe('2.9.5');
+        expect(fresh.storage.changelogSeenVersion).toBe('2.9.6');
         expect(fresh.QP.shouldShowChangelogForVersion()).toBe(false);
 
         const upgraded = loadScript({ changelogSeenVersion: '2.9.3' });
@@ -1410,13 +1406,13 @@ describe('first-Add changelog gate', () => {
         expect(document.querySelector('.qp-head__title')?.textContent).toBe("What's new");
 
         document.querySelector('#qpChangelogClose').click();
-        expect(storage.changelogSeenVersion).toBe('2.9.5');
+        expect(storage.changelogSeenVersion).toBe('2.9.6');
         expect(document.querySelectorAll('.qp-overlay')).toHaveLength(0);
 
         QP.updateBubbleState();
         QP.renderBubbleContent();
         expect(document.querySelectorAll('.qp-overlay')).toHaveLength(0);
-        expect(storage.changelogSeenVersion).toBe('2.9.5');
+        expect(storage.changelogSeenVersion).toBe('2.9.6');
         expect(bubble.textContent).toBe('Fill');
     });
 
@@ -1449,7 +1445,7 @@ describe('first-Add changelog gate', () => {
         window.location.hash = '#/add';
         // A fresh script instance: the gate must key off persisted storage, not
         // in-memory state carried over from the session that saw the changelog.
-        const { QP, storage } = loadScript({ changelogSeenVersion: '2.9.5', tornApiKey: 'abcDEF1234567890' });
+        const { QP, storage } = loadScript({ changelogSeenVersion: '2.9.6', tornApiKey: 'abcDEF1234567890' });
 
         QP.init();
         window.dispatchEvent(new window.HashChangeEvent('hashchange'));
@@ -1457,7 +1453,7 @@ describe('first-Add changelog gate', () => {
         QP.renderBubbleContent();
 
         expect(document.querySelectorAll('.qp-overlay')).toHaveLength(0);
-        expect(storage.changelogSeenVersion).toBe('2.9.5');
+        expect(storage.changelogSeenVersion).toBe('2.9.6');
         expect(QP.shouldShowChangelogForVersion()).toBe(false);
     });
 
@@ -1470,7 +1466,7 @@ describe('first-Add changelog gate', () => {
         const { QP } = loadScript();
         QP.showChangelog();
         const version = document.querySelector('.qp-changelog__version');
-        expect(version.textContent.startsWith('2.9.5 ·')).toBe(true);
+        expect(version.textContent.startsWith('2.9.6 ·')).toBe(true);
         expect(version.textContent).not.toContain('2.9.3');
     });
 
@@ -1482,7 +1478,7 @@ describe('first-Add changelog gate', () => {
             const { QP, storage } = loadScript();
             QP.showChangelog();
             close(document.querySelector('.qp-overlay'));
-            expect(storage.changelogSeenVersion).toBe('2.9.5');
+            expect(storage.changelogSeenVersion).toBe('2.9.6');
         }
     });
 
@@ -1532,7 +1528,7 @@ describe('first-Add changelog gate', () => {
         expect(document.querySelector('.qp-head__title')?.textContent).toBe("What's new");
 
         document.querySelector('#qpChangelogClose').click();
-        expect(storage.changelogSeenVersion).toBe('2.9.5');
+        expect(storage.changelogSeenVersion).toBe('2.9.6');
     });
 });
 
@@ -1757,6 +1753,405 @@ describe('clearAllQuantities', () => {
         QP.clearItemInputs(single.item);
         expect(singleEvents).toEqual(['input', 'keyup']);
         expect(single.quantityControl.value).toBe('');
+    });
+});
+
+// On Android WebView (Torn PDA) the native tooltip behind a `title` attribute
+// is an Android-framework popup anchored to the whole WebView: it can be
+// shown by a long press and, being non-touchable, has no tap-to-dismiss path,
+// so it can strand itself on screen across page/route changes. Coarse-pointer
+// (touch) devices must therefore get no `title` at all; the accessible name
+// stays on `aria-label`. Fine pointers (desktop hover) keep their tooltip.
+describe('native titles on coarse pointers', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '';
+        window.location.hash = '#/add';
+        vi.restoreAllMocks();
+    });
+
+    afterEach(() => {
+        delete window.matchMedia;
+    });
+
+    /** jsdom has no matchMedia; stub only the pointer-coarseness query. */
+    function stubPointerCoarse(coarse) {
+        window.matchMedia = vi.fn(query => ({
+            media: query,
+            matches: coarse && query === '(pointer: coarse)',
+            addEventListener: () => {},
+            removeEventListener: () => {}
+        }));
+    }
+
+    it('gives a newly built item button no native title on a coarse pointer, keeping its aria-label', () => {
+        stubPointerCoarse(true);
+        const { QP } = mountBubble({ tornApiKey: 'abcDEF1234567890' });
+
+        const { btnInput } = QP.buildItemButton(
+            { isRanked: false, bonus: null, rarity: null },
+            {
+                containerClass: 'quick-price-btn',
+                buttonClass: 'qp-item-btn',
+                svg: QP.getMaterialIcon('add'),
+                normalTitle: 'Quick Add / Undo'
+            }
+        );
+
+        expect(btnInput.title).toBe('');
+        expect(btnInput.hasAttribute('title')).toBe(false);
+        expect(btnInput.getAttribute('aria-label')).toBe('Quick Add / Undo');
+    });
+
+    it('gives a newly built RW item button and badge dot no native title on a coarse pointer', () => {
+        stubPointerCoarse(true);
+        const { QP } = mountBubble({ tornApiKey: 'abcDEF1234567890' });
+
+        const { btnContainer, btnInput } = QP.buildItemButton(
+            { isRanked: true, bonus: 'double-edged', rarity: 'yellow' },
+            {
+                containerClass: 'quick-price-btn',
+                buttonClass: 'qp-item-btn',
+                svg: QP.getMaterialIcon('add'),
+                normalTitle: 'Quick Add / Undo'
+            }
+        );
+
+        expect(btnInput.title).toBe('');
+        expect(btnInput.hasAttribute('title')).toBe(false);
+        expect(btnInput.getAttribute('aria-label')).toContain('RW Weapon');
+        expect(btnContainer.querySelector('.qp-rw-dot').title).toBe('');
+        expect(btnContainer.querySelector('.qp-rw-dot').hasAttribute('title')).toBe(false);
+    });
+
+    it('clears the native title when a filled row is reset on a coarse pointer', () => {
+        stubPointerCoarse(true);
+        const { QP } = mountBubble({ tornApiKey: 'abcDEF1234567890' });
+        const row = addQuantityRow({ price: '750', quantity: '5' });
+        const wrap = document.createElement('div');
+        wrap.className = 'quick-price-btn';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.classList.add('qp-item-btn', 'qp-btn-red');
+        btn.dataset.mode = 'undo';
+        btn.title = 'Undo Quick Fill';
+        btn.setAttribute('aria-label', btn.title);
+        wrap.appendChild(btn);
+        row.item.appendChild(wrap);
+
+        QP.clearAllQuantities();
+
+        expect(btn.dataset.mode).toBe('add');
+        expect(btn.title).toBe('');
+        expect(btn.hasAttribute('title')).toBe(false);
+        expect(btn.getAttribute('aria-label')).toBe('Quick Add / Undo');
+    });
+
+    it('gives the bubble no native title on a coarse pointer, keeping its aria-label', () => {
+        stubPointerCoarse(true);
+        const { bubble } = mountBubble({ tornApiKey: 'abcDEF1234567890' });
+
+        expect(bubble.title).toBe('');
+        expect(bubble.hasAttribute('title')).toBe(false);
+        // renderBubbleContent replaces the initial label with the route action.
+        expect(bubble.getAttribute('aria-label')).toBe('Quick Fill');
+    });
+
+    it('gives a filled row the undo aria-label but no native title on a coarse pointer', async () => {
+        stubPointerCoarse(true);
+        vi.useFakeTimers();
+        try {
+            const requests = [];
+            const { QP } = mountBubble(
+                { tornApiKey: 'abcDEF1234567890' },
+                options => requests.push(options)
+            );
+            const row = addQuantityRow({ price: '', quantity: '' });
+            const title = document.createElement('div');
+            title.className = 'title-wrap';
+            const imageWrap = document.createElement('div');
+            imageWrap.className = 'image-wrap';
+            const image = document.createElement('img');
+            image.src = 'https://www.torn.com/images/items/206/large.png';
+            imageWrap.appendChild(image);
+            title.appendChild(imageWrap);
+            row.item.prepend(title);
+            const wrap = document.createElement('div');
+            wrap.className = 'quick-price-btn';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'qp-item-btn';
+            btn.dataset.mode = 'add';
+            btn.setAttribute('aria-label', 'Quick Add / Undo');
+            wrap.appendChild(btn);
+            row.item.appendChild(wrap);
+
+            const run = QP.fillAllItems();
+            await vi.advanceTimersByTimeAsync(0);
+            requests[0].onload({ responseText: JSON.stringify({ items: [
+                { id: 206, value: { market_price: 100, sell_price: 90 } }
+            ] }) });
+            await run;
+
+            expect(row.priceInput.value).toBe('100');
+            expect(btn.dataset.mode).toBe('undo');
+            expect(btn.title).toBe('');
+            expect(btn.hasAttribute('title')).toBe(false);
+            expect(btn.getAttribute('aria-label')).toBe('Undo Quick Fill');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('keeps native titles on a fine pointer', () => {
+        stubPointerCoarse(false);
+        const { QP, bubble } = mountBubble({ tornApiKey: 'abcDEF1234567890' });
+
+        const { btnInput } = QP.buildItemButton(
+            { isRanked: false, bonus: null, rarity: null },
+            {
+                containerClass: 'quick-price-btn',
+                buttonClass: 'qp-item-btn',
+                svg: QP.getMaterialIcon('add'),
+                normalTitle: 'Quick Add / Undo'
+            }
+        );
+
+        expect(btnInput.title).toBe('Quick Add / Undo');
+        expect(btnInput.hasAttribute('title')).toBe(true);
+        expect(btnInput.getAttribute('aria-label')).toBe('Quick Add / Undo');
+        expect(bubble.title).toBe('Quick Pricer');
+    });
+
+    it('gives no native title when the engine reports touch points despite a fine pointer', () => {
+        stubPointerCoarse(false);
+        Object.defineProperty(window.navigator, 'maxTouchPoints', { value: 5, configurable: true });
+        try {
+            const { QP } = mountBubble({ tornApiKey: 'abcDEF1234567890' });
+
+            const { btnInput } = QP.buildItemButton(
+                { isRanked: false, bonus: null, rarity: null },
+                {
+                    containerClass: 'quick-price-btn',
+                    buttonClass: 'qp-item-btn',
+                    svg: QP.getMaterialIcon('add'),
+                    normalTitle: 'Quick Add / Undo'
+                }
+            );
+
+            expect(btnInput.title).toBe('');
+            expect(btnInput.hasAttribute('title')).toBe(false);
+            expect(btnInput.getAttribute('aria-label')).toBe('Quick Add / Undo');
+        } finally {
+            delete window.navigator.maxTouchPoints;
+        }
+    });
+
+    it('gives no native title when only any-pointer reports coarse despite a fine pointer', () => {
+        window.matchMedia = vi.fn(query => ({
+            media: query,
+            matches: query === '(any-pointer: coarse)',
+            addEventListener: () => {},
+            removeEventListener: () => {}
+        }));
+        const { QP, bubble } = mountBubble({ tornApiKey: 'abcDEF1234567890' });
+
+        const { btnInput } = QP.buildItemButton(
+            { isRanked: false, bonus: null, rarity: null },
+            {
+                containerClass: 'quick-price-btn',
+                buttonClass: 'qp-item-btn',
+                svg: QP.getMaterialIcon('add'),
+                normalTitle: 'Quick Add / Undo'
+            }
+        );
+
+        expect(btnInput.hasAttribute('title')).toBe(false);
+        expect(bubble.hasAttribute('title')).toBe(false);
+        expect(btnInput.getAttribute('aria-label')).toBe('Quick Add / Undo');
+    });
+
+    it('keeps the RW badge dot title on a fine pointer', () => {
+        stubPointerCoarse(false);
+        const { QP } = mountBubble({ tornApiKey: 'abcDEF1234567890' });
+
+        const { btnContainer } = QP.buildItemButton(
+            { isRanked: true, bonus: 'double-edged', rarity: 'yellow' },
+            {
+                containerClass: 'quick-price-btn',
+                buttonClass: 'qp-item-btn',
+                svg: QP.getMaterialIcon('add'),
+                normalTitle: 'Quick Add / Undo'
+            }
+        );
+
+        expect(btnContainer.querySelector('.qp-rw-dot').title).toBe('Yellow Double-edged RW weapon');
+    });
+
+    it('gives a row whose price fetch failed no native title on a coarse pointer, before or after the reset', async () => {
+        stubPointerCoarse(true);
+        vi.useFakeTimers();
+        try {
+            const requests = [];
+            const { QP } = mountBubble(
+                { tornApiKey: 'abcDEF1234567890' },
+                options => requests.push(options)
+            );
+            const row = addQuantityRow({ price: '', quantity: '' });
+            const title = document.createElement('div');
+            title.className = 'title-wrap';
+            const imageWrap = document.createElement('div');
+            imageWrap.className = 'image-wrap';
+            const image = document.createElement('img');
+            image.src = 'https://www.torn.com/images/items/206/large.png';
+            imageWrap.appendChild(image);
+            title.appendChild(imageWrap);
+            row.item.prepend(title);
+            const wrap = document.createElement('div');
+            wrap.className = 'quick-price-btn';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'qp-item-btn';
+            btn.dataset.mode = 'add';
+            btn.setAttribute('aria-label', 'Quick Add / Undo');
+            wrap.appendChild(btn);
+            row.item.appendChild(wrap);
+
+            const run = QP.fillAllItems();
+            await vi.advanceTimersByTimeAsync(0);
+            requests[0].onload({ responseText: JSON.stringify({ items: [
+                { id: 206, value: { market_price: 0, sell_price: 0 } }
+            ] }) });
+            await run;
+
+            expect(btn.title).toBe('');
+            expect(btn.hasAttribute('title')).toBe(false);
+
+            await vi.advanceTimersByTimeAsync(2600);
+
+            expect(btn.title).toBe('');
+            expect(btn.hasAttribute('title')).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('shows and then restores the native failure title on a fine pointer', async () => {
+        stubPointerCoarse(false);
+        vi.useFakeTimers();
+        try {
+            const requests = [];
+            const { QP } = mountBubble(
+                { tornApiKey: 'abcDEF1234567890' },
+                options => requests.push(options)
+            );
+            const row = addQuantityRow({ price: '', quantity: '' });
+            const title = document.createElement('div');
+            title.className = 'title-wrap';
+            const imageWrap = document.createElement('div');
+            imageWrap.className = 'image-wrap';
+            const image = document.createElement('img');
+            image.src = 'https://www.torn.com/images/items/206/large.png';
+            imageWrap.appendChild(image);
+            title.appendChild(imageWrap);
+            row.item.prepend(title);
+            const wrap = document.createElement('div');
+            wrap.className = 'quick-price-btn';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'qp-item-btn';
+            btn.dataset.mode = 'add';
+            btn.title = 'Quick Add / Undo';
+            wrap.appendChild(btn);
+            row.item.appendChild(wrap);
+
+            const run = QP.fillAllItems();
+            await vi.advanceTimersByTimeAsync(0);
+            requests[0].onload({ responseText: JSON.stringify({ items: [
+                { id: 206, value: { market_price: 0, sell_price: 0 } }
+            ] }) });
+            await run;
+
+            expect(btn.title).toBe('Price fetch failed — click to retry');
+
+            await vi.advanceTimersByTimeAsync(2600);
+
+            expect(btn.title).toBe('Quick Add / Undo');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
+
+// A row's failure hint lived only in `title`, which touch devices no longer
+// get. A single row tap has no batch summary to fall back on, so it must
+// surface the failure through the toast the Manage page already uses.
+describe('single-row fill failure feedback', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '';
+        window.location.hash = '#/add';
+        vi.restoreAllMocks();
+    });
+
+    /**
+     * Build an add-items row that addQuickPriceButton will accept: a title-wrap
+     * carrying the item image (and therefore the item name) plus an
+     * amount-main-wrap that holds the price input.
+     */
+    function addPriceableRow() {
+        const list = document.querySelector('ul.items-cont') || (() => {
+            const created = document.createElement('ul');
+            created.className = 'items-cont';
+            document.body.appendChild(created);
+            return created;
+        })();
+        const item = document.createElement('li');
+        item.className = 'clearfix';
+        const title = document.createElement('div');
+        title.className = 'title-wrap';
+        title.textContent = 'Test Item';
+        const imageWrap = document.createElement('div');
+        imageWrap.className = 'image-wrap';
+        const image = document.createElement('img');
+        image.src = 'https://www.torn.com/images/items/206/large.png';
+        imageWrap.appendChild(image);
+        title.prepend(imageWrap);
+        const amount = document.createElement('div');
+        amount.className = 'amount-main-wrap';
+        const price = document.createElement('div');
+        price.className = 'price';
+        const priceRow = document.createElement('div');
+        const priceInput = document.createElement('input');
+        priceRow.appendChild(priceInput);
+        price.appendChild(priceRow);
+        amount.appendChild(price);
+        item.append(title, amount);
+        list.appendChild(item);
+        return { item, priceInput };
+    }
+
+    it('toasts the item name when a tapped row fails to fetch a price', async () => {
+        vi.useFakeTimers();
+        try {
+            const requests = [];
+            const { QP } = mountBubble(
+                { tornApiKey: 'abcDEF1234567890' },
+                options => requests.push(options)
+            );
+            const row = addPriceableRow();
+            QP.addQuickPriceButton(row.item);
+            const btn = row.item.querySelector('.qp-item-btn');
+
+            btn.click();
+            await vi.advanceTimersByTimeAsync(0);
+            requests[0].onload({ responseText: JSON.stringify({ items: [
+                { id: 206, value: { market_price: 0, sell_price: 0 } }
+            ] }) });
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(document.querySelector('.qp-toast')?.textContent).toContain('Could not fetch price for Test Item');
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 
@@ -2109,25 +2504,21 @@ describe('Fill and clear bubble actions', () => {
     });
 });
 
-describe('v2.9.5 changelog order and settings info action', () => {
+describe('v2.9.6 changelog order and settings info action', () => {
     beforeEach(() => {
         document.body.innerHTML = '';
         window.location.hash = '';
         vi.restoreAllMocks();
     });
 
-    it('lists the user-visible v2.9.5 changes first, in priority order', () => {
+    it('lists the user-visible v2.9.6 changes first, in priority order', () => {
         const { QP } = loadScript();
         QP.showChangelog();
         const items = [...document.querySelectorAll('.qp-changelog__list li')].map(li => li.textContent);
 
         const order = [
-            /graphite theme with a brass accent/i,
-            /labels are sentence case, weights are lighter/i,
-            /visible focus ring/i,
-            /fade in instead of bouncing/i,
-            /key icon, and each settings row/i,
-            /price flash after an update/i
+            /stuck "Quick Add \/ Undo" tooltip/i,
+            /fails to fetch a price now says so in a toast/i
         ];
         expect(items).toHaveLength(order.length);
         order.forEach((note, index) => expect(items[index]).toMatch(note));
@@ -2169,7 +2560,7 @@ describe('v2.9.5 changelog order and settings info action', () => {
         expect(overlays).toHaveLength(2);
         expect(overlays[0]).toBe(settingsOverlay);
         expect(overlays[1].querySelector('.qp-head__title')?.textContent).toBe("What's new");
-        expect(overlays[1].querySelector('.qp-changelog__list li')?.textContent).toMatch(/graphite theme with a brass accent/i);
+        expect(overlays[1].querySelector('.qp-changelog__list li')?.textContent).toMatch(/stuck "Quick Add \/ Undo" tooltip/i);
     });
 
     it.each([
@@ -2191,7 +2582,7 @@ describe('v2.9.5 changelog order and settings info action', () => {
         expect(document.querySelectorAll('.qp-overlay')).toHaveLength(1);
         expect(document.querySelector('.qp-overlay')).toBe(settingsOverlay);
         expect(document.body.contains(settingsOverlay)).toBe(true);
-        expect(storage.changelogSeenVersion).toBe('2.9.5');
+        expect(storage.changelogSeenVersion).toBe('2.9.6');
 
         // Interactive: editing and saving still works, and saving closes settings.
         const apiInput = settingsOverlay.querySelector('#qpApiKey');

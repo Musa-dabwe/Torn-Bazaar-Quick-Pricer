@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Bazaar Quick Pricer
 // @namespace    http://tampermonkey.net/
-// @version      2.9.5
+// @version      2.9.6
 // @description  Auto-fill bazaar items with market-based pricing (PDA optimized)
 // @author       Zedtrooper [3028329]
 // @license      MIT
@@ -26,9 +26,18 @@
         return;
     }
 
-    const VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '2.9.5';
+    const VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '2.9.6';
 
     const CHANGELOG = Object.freeze([{
+        version: '2.9.6',
+        date: '2026-12-15',
+        // Ordered user-visible-first: the reported stuck-tooltip bug leads, then
+        // the failure feedback that could no longer live in a touch-invisible title.
+        notes: Object.freeze([
+            'A tap or long press on a quick-add button no longer leaves a stuck "Quick Add / Undo" tooltip on Torn PDA; hover tooltips remain on non-touch desktops.',
+            'A row that fails to fetch a price now says so in a toast, including on touch devices.'
+        ])
+    }, {
         version: '2.9.5',
         date: '2026-12-09',
         // Ordered user-visible-first: the new look leads, then the readability
@@ -1452,6 +1461,51 @@
     }
 
     /**
+     * Whether the primary pointer is coarse (touch), where the native tooltip
+     * behind a `title` attribute is harmful: Android WebView forwards the
+     * title to the container view's tooltip, which shows as a non-touchable
+     * framework popup on long press and can stay stranded across route
+     * changes. Fine pointers dismiss tooltips reliably, so they keep theirs.
+     * Environments without matchMedia (older engines, jsdom) count as fine.
+     * @returns {boolean}
+     */
+    function isCoarsePointer() {
+        return typeof window.matchMedia === 'function'
+            && window.matchMedia('(pointer: coarse)').matches;
+    }
+
+    /**
+     * Whether the device has touch input at all, whatever the primary pointer
+     * is. Android WebView can synthesize the hover that raises the container's
+     * tooltip from a plain tap, and some WebViews misreport `(pointer: coarse)`,
+     * so hybrid devices count as touch here too.
+     * @returns {boolean}
+     */
+    function isTouchCapable() {
+        const anyCoarse = typeof window.matchMedia === 'function'
+            && window.matchMedia('(any-pointer: coarse)').matches;
+        return anyCoarse || window.navigator.maxTouchPoints > 0;
+    }
+
+    /**
+     * Set an element's native tooltip text, removing the attribute entirely on
+     * touch-capable devices (see isCoarsePointer and isTouchCapable) and when
+     * there is no text. An empty `title=""` is not enough: the contract is
+     * that touch devices carry no `title` for Blink to forward to the container
+     * view at all. Callers keep the same text on `aria-label`, so the
+     * accessible name is unaffected.
+     * @param {Element} el
+     * @param {string} text
+     */
+    function setTooltipText(el, text) {
+        if (!text || isCoarsePointer() || isTouchCapable()) {
+            el.removeAttribute('title');
+            return;
+        }
+        el.title = text;
+    }
+
+    /**
      * Put a row's quick-price button back into its un-filled 'add' mode: drop the
      * red undo styling and icon, and restore the row's normal tooltip, which
      * differs for RW weapons. Both clear paths go through this so a row that was
@@ -1465,10 +1519,11 @@
         btn.classList.remove('qp-btn-red');
         btn.dataset.mode = 'add';
         btn.innerHTML = getMaterialIcon('add');
-        btn.title = rwInfo.isRanked
+        const label = rwInfo.isRanked
             ? `RW Weapon (${rwSkipLabel(rwInfo)}) — click to price manually`
             : 'Quick Add / Undo';
-        btn.setAttribute('aria-label', btn.title);
+        btn.setAttribute('aria-label', label);
+        setTooltipText(btn, label);
     }
 
     /**
@@ -1543,8 +1598,8 @@
                         btn.classList.add('qp-btn-red');
                         btn.dataset.mode = 'undo';
                         btn.innerHTML = getMaterialIcon('undo');
-                        btn.title = 'Undo Quick Fill';
-                        btn.setAttribute('aria-label', btn.title);
+                        btn.setAttribute('aria-label', 'Undo Quick Fill');
+                        setTooltipText(btn, 'Undo Quick Fill');
                     }
                     resolve(true);
                     return;
@@ -1554,11 +1609,11 @@
                     if (btn && btn.dataset.mode !== 'undo') {
                         const prevTitle = btn.title;
                         btn.classList.add('qp-btn-red');
-                        btn.title = 'Price fetch failed — click to retry';
+                        setTooltipText(btn, 'Price fetch failed — click to retry');
                         setTimeout(() => {
                             if (btn.dataset.mode !== 'undo') {
                                 btn.classList.remove('qp-btn-red');
-                                btn.title = prevTitle;
+                                setTooltipText(btn, prevTitle);
                             }
                         }, 2500);
                     }
@@ -1643,18 +1698,20 @@
         const btnInput = document.createElement('button');
         btnInput.innerHTML = svg;
         btnInput.className = buttonClass;
+        let label;
         if (rwInfo.isRanked) {
             const dot = document.createElement('span');
             dot.className = `qp-rw-dot${rwInfo.rarity ? ` rw-${rwInfo.rarity}` : ' rw-unknown'}`;
-            dot.title = rwSkipLabel(rwInfo);
+            setTooltipText(dot, rwSkipLabel(rwInfo));
             btnContainer.appendChild(dot);
             btnContainer.appendChild(btnInput);
-            btnInput.title = `RW Weapon (${rwSkipLabel(rwInfo)}) — click to price manually`;
+            label = `RW Weapon (${rwSkipLabel(rwInfo)}) — click to price manually`;
         } else {
             btnContainer.appendChild(btnInput);
-            btnInput.title = normalTitle;
+            label = normalTitle;
         }
-        btnInput.setAttribute('aria-label', btnInput.title);
+        btnInput.setAttribute('aria-label', label);
+        setTooltipText(btnInput, label);
         return { btnContainer, btnInput };
     }
 
@@ -1986,7 +2043,7 @@
         bubbleEl.setAttribute('role', 'button');
         bubbleEl.setAttribute('tabindex', '0');
         bubbleEl.setAttribute('aria-label', 'Quick Pricer');
-        bubbleEl.setAttribute('title', 'Quick Pricer');
+        setTooltipText(bubbleEl, 'Quick Pricer');
         document.body.appendChild(bubbleEl);
         renderBubbleContent();
         applyBubblePosition();
@@ -2163,7 +2220,14 @@
             if (rwInfo.isRanked && !(await confirmRwPricing(rwInfo))) return;
             btnInput.disabled = true;
             btnInput.style.opacity = '0.5';
-            fillItemPrice(itemElement).then(() => { btnInput.disabled = false; btnInput.style.opacity = '1'; });
+            fillItemPrice(itemElement).then((filled) => {
+                btnInput.disabled = false;
+                btnInput.style.opacity = '1';
+                // A single row tap has no batch summary to report a failure, and
+                // the button's failure hint is a `title` that touch devices no
+                // longer get. Match the Manage page's per-item failure toast.
+                if (!filled) qpToast(`Could not fetch price for ${getItemName(itemElement) || 'this item'}`, 'error');
+            });
         });
     }
 
@@ -2383,6 +2447,8 @@
             fillAllItems,
             clearAllQuantities,
             clearItemInputs,
+            buildItemButton,
+            addQuickPriceButton,
             checkForBazaar,
             init
         };
